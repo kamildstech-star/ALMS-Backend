@@ -1,3 +1,3 @@
-# ALMS-Backend
+# ALMS Backend
 
-Accounts & Ledger Management System.
+See [ALMS design contract](docs/SRS.md).
