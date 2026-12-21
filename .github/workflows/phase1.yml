@@ -41,10 +41,12 @@ jobs:
           cp .env.example .env
           sed -i "s/^DB_PASSWORD=$/DB_PASSWORD=$(openssl rand -hex 16)/;s/^MYSQL_ROOT_PASSWORD=$/MYSQL_ROOT_PASSWORD=$(openssl rand -hex 16)/" .env
           docker compose config --quiet
-          key=$(docker compose run --build --rm --no-deps -T backend php artisan key:generate --show --no-ansi | tail -1)
+          BUILDKIT_PROGRESS=plain docker compose build backend
+          key=$(docker compose run --rm --no-deps -T backend php artisan key:generate --show --no-ansi | tail -1)
           test "${key#base64:}" != "$key"
           sed -i "s|^APP_KEY=$|APP_KEY=$key|" .env
-          docker compose up --build -d --wait
+          BUILDKIT_PROGRESS=plain docker compose build gateway
+          docker compose up -d --wait
           docker compose exec -T backend php artisan migrate --force
           docker compose exec -T backend vendor/bin/pint --test
           docker compose exec -T backend vendor/bin/pest --ci
