@@ -9,9 +9,9 @@ SRS, Mermaid ERD/workflow, posting and role matrices, OpenAPI and workflow/test 
 - Infrastructure: MySQL 8.4, private network and persistent volume, Nginx same-origin SPA/API routing, Docker build files and GitHub Actions verification. Local MySQL 8.4 binary initialized InnoDB but could not open its server socket in this environment; Docker was unavailable. CI subsequently verified MySQL 8.4 migrations, all 5 Pest tests (15 assertions), and the same-origin gateway, readiness and Sanctum CSRF smoke checks in [run 50819108755](https://github.com/kamildstech-star/ALMS-Backend/actions/runs/50819108755).
 - Not implemented yet: full application UI, login/logout flows, company permissions, journal and financial workflows. No production deployment.
 
-## Phase 2 — shell implemented; review pending
+## Phase 2 — dashboard shell verified; data screens pending
 - [Frontend change](https://github.com/kamildstech-star/ALMS-Frontend/commit/bf49fb6a3b2c82c4ea4c6ff353c7e3688f45e64c) adds the dashboard, mobile drawer and collapsible desktop sidebar, section search, theme controls and date selection. No production mock balances or callable write actions.
-- Frontend lint, formatting, type check and static generation passed locally. [Browser CI](https://github.com/kamildstech-star/ALMS-Frontend/actions/runs/50820422219) checks 375, 768 and 1440 px and collects review screenshots. Party details, invoice data, payment forms and real dashboard charts still require their respective phases.
+- Frontend lint, formatting, type check and static generation passed locally. [Browser CI](https://github.com/kamildstech-star/ALMS-Frontend/actions/runs/50820422219) passed all four tests, including the 375, 768 and 1440 px layouts, keyboard skip, date validation, dark mode, search and drawer navigation. See the run’s alms-ui-review artifact for screenshots. Party details, invoice data, payment forms and real dashboard charts still require their respective phases.
 - The prior reference chat described a light/dark emerald finance dashboard via image groups; no exact screenshot file was accessible. Implementation follows the written visual direction.
 
 ## Resume
