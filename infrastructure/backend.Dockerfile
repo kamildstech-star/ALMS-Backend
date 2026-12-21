@@ -6,6 +6,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends git unzip libzi
 COPY --from=composer-bin /usr/bin/composer /usr/local/bin/composer
 WORKDIR /srv/backend
 COPY --chown=www-data:www-data backend/ /srv/backend/
+RUN chown www-data:www-data /srv/backend
+ENV COMPOSER_HOME=/tmp/composer
 USER www-data
 RUN touch .env && composer install --no-interaction --prefer-dist
 CMD ["php-fpm","-F"]
