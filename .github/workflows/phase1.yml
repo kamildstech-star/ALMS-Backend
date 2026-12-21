@@ -1,0 +1,54 @@
+name: ALMS foundation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  foundation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: backend
+      - uses: actions/checkout@v4
+        with:
+          repository: kamildstech-star/ALMS-Frontend
+          path: frontend
+      - name: Assemble Compose workspace
+        run: |
+          mkdir infrastructure
+          cp backend/infrastructure/{backend.Dockerfile,gateway.Dockerfile,nginx.conf} infrastructure/
+          cp backend/compose.yaml .
+          cp backend/infrastructure/compose.env.example .env.example
+          cp backend/infrastructure/dockerignore .dockerignore
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Frontend checks
+        working-directory: frontend
+        run: |
+          npm ci
+          npm exec nuxt prepare
+          npm run lint
+          npm run format:check
+          npm run typecheck
+          npm run build
+      - name: Compose, migrate and test on MySQL
+        run: |
+          cp .env.example .env
+          sed -i "s/^DB_PASSWORD=$/DB_PASSWORD=$(openssl rand -hex 16)/;s/^MYSQL_ROOT_PASSWORD=$/MYSQL_ROOT_PASSWORD=$(openssl rand -hex 16)/" .env
+          docker compose config --quiet
+          key=$(docker compose run --build --rm --no-deps -T backend php artisan key:generate --show --no-ansi | tail -1)
+          test "${key#base64:}" != "$key"
+          sed -i "s|^APP_KEY=$|APP_KEY=$key|" .env
+          docker compose up --build -d --wait
+          docker compose exec -T backend php artisan migrate --force
+          docker compose exec -T backend vendor/bin/pint --test
+          docker compose exec -T backend vendor/bin/pest --ci
+          curl --retry 5 --retry-connrefused -fsS http://localhost:8080/api/v1/health | grep '"status":"ready"'
+          curl -fsS http://localhost:8080/ | grep 'ALMS'
+          curl -fsS http://localhost:8080/sanctum/csrf-cookie -o /dev/null
+      - if: always()
+        run: docker compose down -v

@@ -1,0 +1,10 @@
+.git
+**/.env*
+**/node_modules
+**/.nuxt
+**/.output
+**/vendor
+**/storage/logs/*.log
+**/bootstrap/cache/*.php
+**/coverage
+**/test-results
