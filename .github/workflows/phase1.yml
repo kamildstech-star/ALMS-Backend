@@ -49,7 +49,7 @@ jobs:
           docker compose up -d --wait
           docker compose exec -T backend php artisan migrate --force
           docker compose exec -T backend vendor/bin/pint --test
-          docker compose exec -T backend vendor/bin/pest --ci
+          docker compose exec -T -e APP_ENV=testing -e SESSION_DRIVER=array -e CACHE_STORE=array -e QUEUE_CONNECTION=sync backend vendor/bin/pest --ci
           curl --retry 5 --retry-connrefused -fsS http://localhost:8080/api/v1/health | grep '"status":"ready"'
           curl -fsS http://localhost:8080/ | grep 'ALMS'
           curl -fsS http://localhost:8080/sanctum/csrf-cookie -o /dev/null
