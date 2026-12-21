@@ -17,5 +17,5 @@ SRS, Mermaid ERD/workflow, posting and role matrices, OpenAPI and workflow/test 
 ## Resume
 Continue with Phase 2 dashboard/shell; do not show mock financial totals. Follow BACKLOG and the design contract. Never run tests or migrations on production as part of this check.
 
-## Phase 3 — authentication and workspace access implemented; acceptance pending
-Laravel session authentication, opt-in reset mail, company-scoped Spatie roles, audit events, first-owner command, settings/logo and team access UI. Local checks do not substitute for split-repo CI on disposable MySQL. No owner or real data provisioned and no deployment. Phase 4 is the balanced journal engine after this acceptance run.
+## Phase 3 — authentication and workspace access verified
+Laravel session authentication, opt-in reset mail, company-scoped Spatie roles, audit events, first-owner command, settings/logo and team access UI. [Integration CI](https://github.com/kamildstech-star/ALMS-Backend/actions/runs/50823308933) passed on disposable MySQL 8.4: all five migrations, 10 Pest tests (64 assertions), and one real Nginx/Chromium test covering CSRF rejection, sign-in, settings, viewer creation and forbidden user access, and logout. [Frontend CI](https://github.com/kamildstech-star/ALMS-Frontend/actions/runs/50822799402) passed. Password-reset delivery is disabled by default; only the test notification flow was exercised. No real owner or data provisioned and no deployment. Next: Phase 4 balanced journal engine.
