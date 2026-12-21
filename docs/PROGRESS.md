@@ -16,3 +16,6 @@ SRS, Mermaid ERD/workflow, posting and role matrices, OpenAPI and workflow/test 
 
 ## Resume
 Continue with Phase 2 dashboard/shell; do not show mock financial totals. Follow BACKLOG and the design contract. Never run tests or migrations on production as part of this check.
+
+## Phase 3 — authentication and workspace access implemented; acceptance pending
+Laravel session authentication, opt-in reset mail, company-scoped Spatie roles, audit events, first-owner command, settings/logo and team access UI. Local checks do not substitute for split-repo CI on disposable MySQL. No owner or real data provisioned and no deployment. Phase 4 is the balanced journal engine after this acceptance run.

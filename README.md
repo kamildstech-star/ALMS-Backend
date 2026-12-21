@@ -46,3 +46,10 @@ cp backend/infrastructure/compose.env.example .env.example
 cp backend/infrastructure/dockerignore .dockerignore
 ```
 Then run the setup steps above from the parent directory.
+
+## First workspace and owner
+After running migrations, bootstrap the company and owner from the trusted terminal:
+```sh
+docker compose exec backend php artisan alms:workspace:create
+```
+The command prompts for company name, owner name, email and a confirmed hidden password. There is no default account. Open http://localhost:8080/sign-in. Admins can add members with an initial strong password through the Users page; only owners may add or change an Admin. Use a secure channel for initial credentials. Password reset email is off unless explicitly enabled with a real configured mail transport; log/array/failover mailers are not eligible. The correct allowlisted same-origin URL, HTTPS and a secure cookie are required before production deployment. Use `composer install` for the lock; never commit credential files. MySQL data and private company logos are stored in separate named volumes.

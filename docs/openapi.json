@@ -3,7 +3,7 @@
   "info": {
     "title": "ALMS REST API design baseline",
     "version": "0.1.0",
-    "description": "x-phase denotes planned delivery phase. Only endpoints verified in PROGRESS are implemented. Session setup uses same-origin /sanctum/csrf-cookie, /login and /logout."
+    "description": "x-phase denotes planned delivery phase. Only endpoints verified in PROGRESS are implemented. Session setup uses same-origin /sanctum/csrf-cookie, /login and /logout. Cookie-authenticated writes carry X-XSRF-TOKEN obtained from the same-origin Sanctum CSRF cookie. POST /forgot-password and /reset-password are available on the origin when explicitly configured."
   },
   "servers": [
     {
@@ -3098,6 +3098,129 @@
           }
         ]
       }
+    },
+    "/auth/config": {
+      "get": {
+        "operationId": "getAuthConfig",
+        "x-phase": 3,
+        "responses": {
+          "200": {
+            "description": "Successful request"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/company": {
+      "post": {
+        "operationId": "postCompany",
+        "x-phase": 3,
+        "responses": {
+          "204": {
+            "description": "Successful request"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/settings/logo": {
+      "get": {
+        "operationId": "getSettingsLogo",
+        "x-phase": 3,
+        "responses": {
+          "200": {
+            "description": "Successful request"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "postSettingsLogo",
+        "x-phase": 3,
+        "responses": {
+          "200": {
+            "description": "Successful request"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/users/{member}/role": {
+      "patch": {
+        "operationId": "patchUsers{member}Role",
+        "x-phase": 3,
+        "responses": {
+          "200": {
+            "description": "Successful request"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "member",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -3220,7 +3343,8 @@
         "required": [
           "name",
           "email",
-          "role"
+          "role",
+          "password"
         ],
         "properties": {
           "name": {
@@ -3237,6 +3361,12 @@
               "staff",
               "viewer"
             ]
+          },
+          "password": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 72,
+            "writeOnly": true
           }
         }
       },
