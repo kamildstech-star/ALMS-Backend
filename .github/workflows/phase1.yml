@@ -61,5 +61,7 @@ jobs:
           cd frontend
           npm exec playwright install --with-deps chromium
           ALMS_BROWSER_BASE_URL=http://localhost:8080 ALMS_BROWSER_OWNER_PASSWORD="$password" npm run test:browser -- tests/auth-integration.spec.ts
+      - name: Verify concurrent ledger posting on two MySQL sessions
+        run: docker compose exec -T -e APP_ENV=testing -e ALMS_LEDGER_DISPOSABLE_MYSQL=1 -e SESSION_DRIVER=array -e CACHE_STORE=array -e QUEUE_CONNECTION=sync backend php tests/mysql-ledger-concurrency.php
       - if: ${{ always() && hashFiles('.env') != '' }}
         run: docker compose down -v
