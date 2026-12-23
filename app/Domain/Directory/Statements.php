@@ -21,6 +21,33 @@ final class Statements
         return $balances;
     }
 
+    /** Aggregate a bounded page using one scoped query; retain exact DECIMAL strings. */
+    public function balancesForPage(int $company, string $entity, array $ids, string $date): array
+    {
+        $balances = array_fill_keys($ids, $this->zeros($entity));
+        if ($ids === []) {
+            return $balances;
+        }
+        $column = $entity === 'parties' ? 'l.party_id' : 'l.account_id';
+        $query = DB::table('journal_entry_lines as l')
+            ->join('journal_entries as j', fn ($join) => $join->on('j.id', '=', 'l.journal_entry_id')->on('j.company_id', '=', 'l.company_id'))
+            ->join('accounts as a', fn ($join) => $join->on('a.id', '=', 'l.account_id')->on('a.company_id', '=', 'l.company_id'))
+            ->where('l.company_id', $company)->whereIn($column, $ids)->where('j.business_date', '<=', $date)
+            ->when($entity === 'parties', fn ($q) => $q->whereIn('a.kind', self::PARTY_KINDS))
+            ->select($column.' as record_id', 'a.kind', 'l.side')
+            ->selectRaw('SUM(l.amount) as total')->groupBy($column, 'a.kind', 'l.side');
+        foreach ($query->get() as $row) {
+            $bucket = $entity === 'parties' ? $row->kind : 'cash';
+            $positive = in_array($bucket, ['ap', 'customer_advance'], true) ? 'credit' : 'debit';
+            $value = bcadd((string) $row->total, '0', 2);
+            $balances[$row->record_id][$bucket] = $row->side === $positive
+                ? bcadd($balances[$row->record_id][$bucket], $value, 2)
+                : bcsub($balances[$row->record_id][$bucket], $value, 2);
+        }
+
+        return $balances;
+    }
+
     public function zeros(string $entity): array
     {
         return array_fill_keys($entity === 'parties' ? self::PARTY_KINDS : ['cash'], Money::ZERO);

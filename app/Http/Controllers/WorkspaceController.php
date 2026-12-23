@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Ledger\Ledger;
 use App\Domain\Workspace\Access;
 use App\Domain\Workspace\Audit;
 use App\Http\Resources\ApiPage;
@@ -12,6 +13,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
@@ -67,7 +69,8 @@ final class WorkspaceController
             'invoice_prefix' => ['sometimes', 'required', 'string', 'max:16', 'regex:/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/'],
         ]);
         DB::transaction(function () use ($company, $data, $request): void {
-            $company->fill($data);
+            (new Ledger)->lockCompany($company, $request->user(), Access::SETTINGS);
+            $company->refresh()->fill($data);
             $changed = array_keys($company->getDirty());
             if ($changed !== []) {
                 $company->save();
@@ -94,10 +97,22 @@ final class WorkspaceController
         abort_unless($request->user()->can(Access::SETTINGS), 403);
         $request->validate(['logo' => ['required', 'file', 'mimetypes:image/png,image/jpeg,image/webp', 'dimensions:max_width=2048,max_height=2048', 'max:2048']]);
         $company = $this->company($request);
-        $path = $request->file('logo')->store('companies/'.$company->getKey().'/logos', 'local');
-        abort_if($path === false, 503);
+        // Decode and encode a fresh raster; do not persist supplied metadata or trailing bytes.
+        $image = @imagecreatefromstring($request->file('logo')->get());
+        if ($image === false) {
+            throw ValidationException::withMessages(['logo' => ['Upload a valid raster image.']]);
+        }
+        ob_start();
+        imagealphablending($image, false);
+        imagesavealpha($image, true);
+        $encoded = imagepng($image);
+        $bytes = ob_get_clean();
+        abort_unless($encoded && is_string($bytes) && strlen($bytes) <= 2 * 1024 * 1024, 422);
+        $path = 'companies/'.$company->getKey().'/logos/'.Str::uuid().'.png';
+        abort_unless(Storage::disk('local')->put($path, $bytes, 'private'), 503);
         try {
             $previous = DB::transaction(function () use ($company, $path, $request): ?string {
+                (new Ledger)->lockCompany($company, $request->user(), Access::SETTINGS);
                 $locked = Company::query()->lockForUpdate()->findOrFail($company->getKey());
                 $previous = $locked->logo_path;
                 $locked->forceFill(['logo_path' => $path])->save();
@@ -143,6 +158,8 @@ final class WorkspaceController
         $company = $this->company($request);
         try {
             $user = DB::transaction(function () use ($company, $data, $request): User {
+                (new Ledger)->lockCompany($company, $request->user(), Access::USERS);
+                abort_if($data['role'] === 'admin' && ! $request->user()->hasRole('owner'), 403);
                 $user = User::create(collect($data)->only('name', 'email', 'password')->all());
                 $company->users()->attach($user);
                 $user->assignRole($data['role']);
@@ -166,6 +183,7 @@ final class WorkspaceController
         $data = $request->validate(['role' => ['required', Rule::in(Access::USER_ROLES)]]);
         $company = $this->company($request);
         $user = DB::transaction(function () use ($company, $member, $data, $request): User {
+            (new Ledger)->lockCompany($company, $request->user(), Access::USERS);
             $user = $company->users()->whereKey($member)->lockForUpdate()->firstOrFail();
             abort_if($user->is($request->user()) || $user->hasRole('owner'), 403);
             abort_if(($user->hasRole('admin') || $data['role'] === 'admin') && ! $request->user()->hasRole('owner'), 403);

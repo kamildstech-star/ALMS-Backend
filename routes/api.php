@@ -16,8 +16,8 @@ Route::middleware(['auth:web'])->group(function (): void {
     Route::post('/company', [WorkspaceController::class, 'selectCompany']);
     Route::middleware(CompanyContext::class)->group(function (): void {
         Route::get('/report-options', [FinancialReportController::class, 'options']);
-        Route::get('/reports/{report}', [FinancialReportController::class, 'index']);
-        Route::get('/reports/{report}/print', [FinancialReportController::class, 'print']);
+        Route::get('/reports/{report}', [FinancialReportController::class, 'index'])->middleware('throttle:60,1');
+        Route::get('/reports/{report}/print', [FinancialReportController::class, 'print'])->middleware('throttle:30,1');
         Route::post('/exports', [FinancialReportController::class, 'createExport'])->middleware('throttle:10,1');
         Route::get('/exports/{id}', [FinancialReportController::class, 'exportStatus'])->whereUuid('id');
         Route::get('/exports/{id}/download', [FinancialReportController::class, 'download'])->whereUuid('id');

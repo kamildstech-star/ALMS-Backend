@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: kamildstech-star/ALMS-Frontend
-          ref: 210833f7a9d00570f7e8709cd45ea86c63700fc2
+          ref: 24314710aac108cc700ac54eb4ba62ee9cf31447
           path: frontend
       - name: Assemble Compose workspace
         run: |
@@ -36,6 +36,7 @@ jobs:
           npm run format:check
           npm run typecheck
           npm run build
+          npm audit --audit-level=high
       - name: Compose, migrate and test on MySQL
         run: |
           cp .env.example .env
@@ -48,6 +49,7 @@ jobs:
           BUILDKIT_PROGRESS=plain docker compose build gateway
           docker compose up -d --wait
           docker compose exec -T backend php artisan migrate --force
+          docker compose exec -T backend composer audit --locked --no-interaction
           docker compose exec -T backend vendor/bin/pint --test
           docker compose exec -T -e APP_ENV=testing -e SESSION_DRIVER=array -e CACHE_STORE=array -e QUEUE_CONNECTION=sync backend vendor/bin/pest --ci
           curl --retry 5 --retry-connrefused -fsS http://localhost:8080/api/v1/health | grep '"status":"ready"'
@@ -117,5 +119,22 @@ jobs:
           if-no-files-found: ignore
       - name: Verify concurrent ledger posting on two MySQL sessions
         run: docker compose exec -T -e APP_ENV=testing -e ALMS_LEDGER_DISPOSABLE_MYSQL=1 -e SESSION_DRIVER=array -e CACHE_STORE=array -e QUEUE_CONNECTION=sync backend php tests/mysql-ledger-concurrency.php
+      - name: Encrypted MySQL and private-files backup restore drill
+        run: |
+          set -euo pipefail
+          umask 077
+          export ALMS_BACKUP_KEY_FILE="$RUNNER_TEMP/alms-drill-key"
+          export ALMS_BACKUP_DIR="$RUNNER_TEMP/alms-drill-backups"
+          openssl rand -hex 32 > "$ALMS_BACKUP_KEY_FILE"
+          docker compose exec -T -e APP_ENV=testing -e ALMS_LEDGER_DISPOSABLE_MYSQL=1 backend php tests/mysql-backup-restore.php seed
+          archive=$(bash backend/infrastructure/backup/alms-backup.sh backup)
+          test -s "$archive"
+          bash backend/infrastructure/backup/alms-backup.sh restore-test "$archive" alms-restore-ci
+          docker compose -p alms-restore-ci run --rm --no-deps -T -e APP_ENV=testing -e ALMS_LEDGER_DISPOSABLE_MYSQL=1 backend php tests/mysql-backup-restore.php verify
+          if bash backend/infrastructure/backup/alms-backup.sh restore-test "$archive" alms-restore-ci; then exit 1; fi
+      - if: always()
+        run: |
+          docker compose -p alms-restore-ci down -v || true
+          rm -rf "$RUNNER_TEMP/alms-drill-backups" "$RUNNER_TEMP/alms-drill-key"
       - if: ${{ always() && hashFiles('.env') != '' }}
         run: docker compose down -v

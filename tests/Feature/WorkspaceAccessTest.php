@@ -7,7 +7,9 @@ use App\Models\Company;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -96,6 +98,31 @@ final class WorkspaceAccessTest extends TestCase
         $this->postJson('/reset-password', $payload)->assertNoContent();
         $this->postJson('/reset-password', $payload)->assertUnprocessable();
         $this->postJson('/login', ['email' => $user->email, 'password' => $payload['password']])->assertNoContent();
+    }
+
+    public function test_logo_is_canonical_private_and_role_scoped(): void
+    {
+        Storage::fake('local');
+        [$company, $owner] = $this->workspace('owner');
+        [, $viewer] = $this->workspace('viewer');
+        $this->actingAs($owner, 'web')->withSession(['company_id' => $company->id]);
+        $this->postJson('/api/v1/settings/logo', ['logo' => UploadedFile::fake()->createWithContent('bad.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')])->assertUnprocessable();
+        $image = imagecreatetruecolor(12, 12);
+        ob_start();
+        imagepng($image);
+        $bytes = ob_get_clean().'TRAILING-METADATA';
+        $file = UploadedFile::fake()->createWithContent('logo.png', $bytes);
+        $this->postJson('/api/v1/settings/logo', ['logo' => $file])->assertOk();
+        $path = $company->refresh()->logo_path;
+        $canonical = Storage::disk('local')->get($path);
+        $this->assertStringNotContainsString('TRAILING-METADATA', $canonical);
+        $this->assertSame('image/png', getimagesizefromstring($canonical)['mime']);
+        $this->get('/api/v1/settings/logo')->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->postJson('/logout')->assertNoContent();
+        $this->postJson('/login', ['email' => $viewer->email, 'password' => 'Test-only long password 1!'])->assertNoContent();
+        $this->getJson('/api/v1/me')->assertOk()->assertJsonPath('data.user.id', $viewer->id);
+        $this->getJson('/api/v1/settings/logo')->assertNotFound();
+        $this->postJson('/api/v1/settings/logo', ['logo' => $file])->assertForbidden();
     }
 
     private function workspace(string $role): array

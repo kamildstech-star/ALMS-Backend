@@ -15,7 +15,7 @@ final class Audit
             'company_id' => $company?->getKey(),
             'actor_id' => $actor?->getKey(),
             'event' => $event,
-            'request_id' => $request?->attributes->get('request_id'),
+            'request_id' => ($request ?? (app()->bound('request') ? request() : null))?->attributes->get('request_id'),
             'metadata' => $metadata === [] ? null : json_encode($metadata, JSON_THROW_ON_ERROR),
             'created_at' => now(),
         ]);

@@ -64,7 +64,8 @@ final class DirectoryController
             }
             $page = $query->orderBy('name')->orderBy('id')->paginate((int) ($params['per_page'] ?? 20));
             $date = $this->today($company);
-            $page->through(fn (object $row) => $this->payload($entity, $company, $row, $date));
+            $balances = $this->statements->balancesForPage($company->id, $entity, $page->getCollection()->pluck('id')->all(), $date);
+            $page->through(fn (object $row) => $this->payload($entity, $company, $row, $date, $balances[$row->id]));
 
             return ApiPage::response($page)->header('Cache-Control', 'private, no-store');
         });
@@ -334,7 +335,7 @@ final class DirectoryController
         return now($company->timezone)->toDateString();
     }
 
-    private function payload(string $entity, Company $company, object $row, string $date): array
+    private function payload(string $entity, Company $company, object $row, string $date, ?array $balances = null): array
     {
         $data = (array) $row;
         unset($data['company_id']);
@@ -342,7 +343,7 @@ final class DirectoryController
             $data['customer'] = (bool) $data['customer'];
             $data['supplier'] = (bool) $data['supplier'];
         }
-        $data['balances'] = $this->statements->balances($company->id, $entity, $row->id, $date);
+        $data['balances'] = $balances ?? $this->statements->balances($company->id, $entity, $row->id, $date);
         $data['as_of'] = $date;
 
         return $data;
