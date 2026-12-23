@@ -39,6 +39,23 @@ if (($argv[1] ?? '') === 'number-worker') {
     $ledger->post($company, $owner, 'number-worker-post', (int) $document, 1);
     exit(0);
 }
+if (($argv[1] ?? '') === 'payment-worker') {
+    [, , $companyId, $ownerId, $partyId, $cashId, $document, $ready] = $argv;
+    $company = Company::query()->findOrFail((int) $companyId);
+    $owner = User::query()->findOrFail((int) $ownerId);
+    DB::connection()->beforeExecuting(static function (string $sql) use ($ready): void {
+        if (str_contains(strtolower($sql), 'from '.chr(96).'companies'.chr(96)) && str_contains(strtolower($sql), 'for update')) {
+            touch($ready);
+        }
+    });
+    try {
+        $ledger->payment($company, $owner, 'cash-race-loser', (int) $partyId, 'ar', (int) $cashId, '2026-12-28', '40000', [(int) $document => '40000'], method: 'cash');
+        throw new RuntimeException('Concurrent receipt over-allocated.');
+    } catch (LedgerConflict $e) {
+        check(str_contains($e->getMessage(), 'outstanding obligation'), 'Concurrent receipt failed for the wrong reason.');
+    }
+    exit(0);
+}
 if (($argv[1] ?? '') === 'worker') {
     [, , $companyId, $ownerId, $payment, $obligation, $ready] = $argv;
     $company = Company::query()->findOrFail((int) $companyId);
@@ -159,6 +176,44 @@ try {
 } finally {
     if ($numberWorker->isRunning()) {
         $numberWorker->stop();
+    }
+    if (is_file($ready)) {
+        unlink($ready);
+    }
+}
+
+$raceDoc = $ledger->draft($company, $owner, $party, 'ar', 'invoice', '2026-12-27', '2026-12-31', items: [
+    ['description' => 'Concurrent cash fixture', 'quantity' => '1', 'unit_price' => '60000'],
+]);
+$ledger->post($company, $owner, 'cash-race-doc', $raceDoc);
+$beforeCash = $ledger->balance($company, $owner, $cash, '2026-12-28');
+$ready = sys_get_temp_dir().'/alms-receipt-'.Str::random(16);
+$cashWorker = new Process([PHP_BINARY, __FILE__, 'payment-worker', (string) $c, (string) $owner->id, (string) $party, (string) $cash, (string) $raceDoc, $ready], timeout: 25);
+try {
+    $winner = DB::transaction(function () use ($c, $ledger, $company, $owner, $party, $cash, $raceDoc, $cashWorker, $ready): int {
+        DB::table('companies')->where('id', $c)->lockForUpdate()->first();
+        $cashWorker->start();
+        $deadline = microtime(true) + 12;
+        while (! is_file($ready) && $cashWorker->isRunning() && microtime(true) < $deadline) {
+            clearstatcache(true, $ready);
+            usleep(10000);
+        }
+        check(is_file($ready), 'Second receipt did not reach the company lock.');
+        usleep(150000);
+        check($cashWorker->isRunning(), 'Second receipt bypassed the lock.');
+
+        return $ledger->payment($company, $owner, 'cash-race-winner', $party, 'ar', $cash, '2026-12-28', '40000', [$raceDoc => '40000'], method: 'cash');
+    });
+    check($cashWorker->wait() === 0, $cashWorker->getErrorOutput());
+    check($ledger->due($company, $owner, $raceDoc, '2026-12-28') === '20000.00', 'Concurrent receipt due is wrong.');
+    check($ledger->balance($company, $owner, $cash, '2026-12-28') === bcadd($beforeCash, '40000', 2), 'Losing receipt corrupted cash.');
+    check($ledger->payment($company, $owner, 'cash-race-winner', $party, 'ar', $cash, '2026-12-28', '40000', [$raceDoc => '40000'], method: 'cash') === $winner, 'Receipt replay failed.');
+    check(! DB::table('ledger_idempotency')->where('company_id', $c)->where('request_key', 'cash-race-loser')->exists(), 'Losing receipt leaked replay marker.');
+    check(DB::table('payment_allocations')->where('company_id', $c)->where('obligation_id', $raceDoc)->count() === 1, 'Concurrent receipt duplicated allocation.');
+    echo "MySQL 8.4: overlapping direct receipts and payment replay passed.\n";
+} finally {
+    if ($cashWorker->isRunning()) {
+        $cashWorker->stop();
     }
     if (is_file($ready)) {
         unlink($ready);

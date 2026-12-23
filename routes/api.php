@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\DirectoryController;
 use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ReadinessController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Middleware\CompanyContext;
@@ -38,6 +39,18 @@ Route::middleware(['auth:web'])->group(function (): void {
                 Route::get('/{record}/print', [DocumentController::class, 'paper'])->whereNumber('record')->name('print');
             });
         }
+        Route::prefix('payments')->name('payments.')->group(function (): void {
+            Route::get('/', [PaymentController::class, 'index'])->name('index');
+            Route::post('/', [PaymentController::class, 'create'])->name('create');
+            Route::get('/eligible', [PaymentController::class, 'eligible'])->name('eligible');
+            Route::get('/{record}', [PaymentController::class, 'show'])->whereNumber('record')->name('show');
+            Route::post('/{record}/allocate', [PaymentController::class, 'allocate'])->whereNumber('record')->name('allocate');
+            Route::post('/{record}/refund', [PaymentController::class, 'refund'])->whereNumber('record')->name('refund');
+            Route::post('/{record}/reverse', [PaymentController::class, 'reverse'])->whereNumber('record')->name('reverse');
+            Route::post('/{record}/allocations/{allocation}/reverse', [PaymentController::class, 'reverseAllocation'])->whereNumber(['record', 'allocation'])->name('reverseAllocation');
+            Route::get('/{record}/pdf', [PaymentController::class, 'paper'])->whereNumber('record')->name('pdf');
+            Route::get('/{record}/print', [PaymentController::class, 'paper'])->whereNumber('record')->name('print');
+        });
         Route::get('/me', [WorkspaceController::class, 'me']);
         Route::get('/settings', [WorkspaceController::class, 'settings']);
         Route::patch('/settings', [WorkspaceController::class, 'updateSettings']);

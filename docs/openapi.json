@@ -2559,6 +2559,67 @@
               "minimum": 1,
               "maximum": 100
             }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "ar",
+                "ap"
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "receipt",
+                "payment",
+                "refund"
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "active",
+                "scheduled",
+                "reversed"
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "party_id",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "required": false
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": false
           }
         ]
       },
@@ -2606,7 +2667,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Immediate atomic bookkeeping posting; no bank transfer initiated. No editable posted voucher."
       }
     },
     "/payments/{id}": {
@@ -2648,65 +2710,15 @@
               "type": "integer",
               "minimum": 1
             }
-          }
-        ]
-      }
-    },
-    "/payments/{id}/post": {
-      "post": {
-        "operationId": "postPayments{Id}Post",
-        "x-phase": 7,
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Error"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error"
-          },
-          "409": {
-            "$ref": "#/components/responses/Error"
-          },
-          "422": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "minimum": 1
-            }
           },
           {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
+            "name": "as_of",
+            "in": "query",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 128
-            }
+              "format": "date"
+            },
+            "required": false
           }
         ]
       }
@@ -2773,7 +2785,26 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Correction"
+                "type": "object",
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_-]{1,96}$"
+                  },
+                  "date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "idempotency_key",
+                  "date",
+                  "reason"
+                ]
               }
             }
           }
@@ -2786,7 +2817,7 @@
         "x-phase": 7,
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "A4 voucher PDF",
             "content": {
               "application/pdf": {
                 "schema": {
@@ -2820,8 +2851,18 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": false
           }
-        ]
+        ],
+        "description": "Protected original receipt/payment/refund voucher and as-of advance state."
       }
     },
     "/payments/{id}/allocate": {
@@ -2886,7 +2927,30 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Allocation"
+                "type": "object",
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_-]{1,96}$"
+                  },
+                  "date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "allocations": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                      "$ref": "#/components/schemas/Allocation"
+                    },
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "idempotency_key",
+                  "date",
+                  "allocations"
+                ]
               }
             }
           }
@@ -2922,6 +2986,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error"
+          },
+          "201": {
+            "description": "Posted refund voucher, including source number"
           }
         },
         "security": [
@@ -2955,7 +3022,60 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Correction"
+                "type": "object",
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_-]{1,96}$"
+                  },
+                  "cash_account_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,16}(\\.[0-9]{1,2})?$"
+                  },
+                  "method": {
+                    "enum": [
+                      "cash",
+                      "bank_transfer",
+                      "cheque",
+                      "card",
+                      "other"
+                    ]
+                  },
+                  "reference": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 120
+                  },
+                  "notes": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "idempotency_key",
+                  "cash_account_id",
+                  "date",
+                  "amount",
+                  "method",
+                  "reason"
+                ]
               }
             }
           }
@@ -4728,6 +4848,257 @@
         ],
         "description": "Export-authorized issued invoice/bill, with immutable issued details and dated settlement section."
       }
+    },
+    "/payments/eligible": {
+      "get": {
+        "operationId": "getPaymentEligible",
+        "x-phase": 7,
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "party_id",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "required": true
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "ar",
+                "ap"
+              ]
+            },
+            "required": true
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": true
+          },
+          {
+            "name": "payment_id",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "required": false
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "required": false
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "required": false
+          }
+        ],
+        "description": "Scoped open obligations as-of date, including future-safe allocatable limits; optional payment_id returns safe advance capacity."
+      }
+    },
+    "/payments/{id}/allocations/{allocation}/reverse": {
+      "post": {
+        "operationId": "reversePaymentAllocation",
+        "x-phase": 7,
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "allocation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_-]{1,96}$"
+                  },
+                  "date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "idempotency_key",
+                  "date",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "description": "Reverse the whole later allocation journal matched to the original payment."
+      }
+    },
+    "/payments/{id}/print": {
+      "get": {
+        "operationId": "printPaymentVoucher",
+        "x-phase": 7,
+        "responses": {
+          "200": {
+            "description": "A4 print view",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": false
+          }
+        ],
+        "description": "Protected original receipt/payment/refund voucher and as-of advance state."
+      }
     }
   },
   "components": {
@@ -5028,45 +5399,74 @@
       },
       "Payment": {
         "type": "object",
-        "required": [
-          "party_id",
-          "account_id",
-          "direction",
-          "business_date",
-          "amount"
-        ],
         "properties": {
-          "party_id": {
+          "idempotency_key": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,96}$"
+          },
+          "cash_account_id": {
             "type": "integer",
             "minimum": 1
           },
-          "account_id": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]{1,16}(\\.[0-9]{1,2})?$"
+          },
+          "method": {
+            "enum": [
+              "cash",
+              "bank_transfer",
+              "cheque",
+              "card",
+              "other"
+            ]
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "party_id": {
             "type": "integer",
             "minimum": 1
           },
           "direction": {
             "enum": [
-              "receive",
-              "pay"
+              "ar",
+              "ap"
             ]
-          },
-          "business_date": {
-            "type": "string",
-            "format": "date"
-          },
-          "amount": {
-            "$ref": "#/components/schemas/Money"
-          },
-          "method": {
-            "type": "string"
           },
           "allocations": {
             "type": "array",
+            "maxItems": 100,
             "items": {
               "$ref": "#/components/schemas/Allocation"
             }
           }
-        }
+        },
+        "required": [
+          "idempotency_key",
+          "cash_account_id",
+          "date",
+          "amount",
+          "method",
+          "party_id",
+          "direction"
+        ],
+        "description": "Post a confirmed receipt or outgoing payment atomically. Any unallocated amount becomes an explicit advance; matching idempotency key returns existing voucher identity."
       },
       "Correction": {
         "type": "object",
@@ -5099,11 +5499,8 @@
             "minimum": 1
           },
           "amount": {
-            "$ref": "#/components/schemas/Money"
-          },
-          "business_date": {
             "type": "string",
-            "format": "date"
+            "pattern": "^[0-9]{1,16}(\\.[0-9]{1,2})?$"
           }
         }
       },

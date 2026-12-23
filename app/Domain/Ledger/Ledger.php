@@ -198,12 +198,17 @@ final class Ledger
      *
      * @param  array<int,string>  $allocations  keyed by obligation ID
      */
-    public function payment(Company $company, User $actor, string $key, int $party, string $direction, int $cash, string $date, string $amount, array $allocations = [], ?string $reference = null): int
+    public function payment(Company $company, User $actor, string $key, int $party, string $direction, int $cash, string $date, string $amount, array $allocations = [], ?string $reference = null, ?string $method = null, ?string $notes = null): int
     {
         $amount = Money::positive($amount);
         $allocations = $this->normalized($allocations);
 
-        return $this->change($company, $actor, $key, 'payment', [$party, $direction, $cash, $date, $amount, $allocations, $reference], function (int $c, int $a) use ($party, $direction, $cash, $date, $amount, $allocations, $reference): int {
+        $payload = [$party, $direction, $cash, $date, $amount, $allocations, $reference];
+        if ($method !== null || $notes !== null) {
+            $payload[] = [$method, $notes];
+        }
+
+        return $this->change($company, $actor, $key, 'payment', $payload, function (int $c, int $a, object $settings) use ($party, $direction, $cash, $date, $amount, $allocations, $reference, $method, $notes): int {
             $this->party($c, $party, $direction);
             $this->cash($c, $cash);
             $used = $this->checkAllocations($c, $party, $direction, $date, $allocations);
@@ -223,8 +228,8 @@ final class Ledger
             $payment = $this->insert('payments', $c, [
                 'party_id' => $party, 'direction' => $direction, 'cash_account_id' => $cash,
                 'journal_entry_id' => $entry, 'amount' => $amount, 'initial_advance' => $unapplied,
-                'reference' => $reference,
-            ]);
+                'reference' => $reference, 'method' => $method, 'notes' => $notes,
+            ] + $this->voucherSnapshot($c, $settings, $party, $cash));
             $this->apply($c, $payment, $entry, $allocations);
 
             return $entry;
@@ -241,6 +246,7 @@ final class Ledger
 
         return $this->change($company, $actor, $key, 'allocate', [$payment, $date, $allocations], function (int $c, int $a) use ($payment, $date, $allocations): int {
             $p = $this->row('payments', $c, $payment);
+            $this->party($c, $p->party_id, $p->direction);
             $used = $this->checkAllocations($c, $p->party_id, $p->direction, $date, $allocations);
             $this->checkAdvance($c, $p, $date, $used);
             $ar = $p->direction === 'ar';
@@ -254,27 +260,93 @@ final class Ledger
         });
     }
 
-    public function refund(Company $company, User $actor, string $key, int $payment, int $cash, string $date, string $amount): int
+    public function refund(Company $company, User $actor, string $key, int $payment, int $cash, string $date, string $amount, ?string $method = null, ?string $reference = null, ?string $notes = null, ?string $reason = null): int
     {
         $amount = Money::positive($amount);
 
-        return $this->change($company, $actor, $key, 'refund', [$payment, $cash, $date, $amount], function (int $c, int $a) use ($payment, $cash, $date, $amount): int {
+        $payload = [$payment, $cash, $date, $amount];
+        if ($reason !== null) {
+            $reason = $this->reason($reason);
+        }
+        if ($method !== null || $reference !== null || $notes !== null || $reason !== null) {
+            $payload[] = [$method, $reference, $notes, $reason];
+        }
+
+        return $this->change($company, $actor, $key, 'refund', $payload, function (int $c, int $a, object $settings) use ($payment, $cash, $date, $amount, $method, $reference, $notes, $reason): int {
             $p = $this->row('payments', $c, $payment);
+            $this->party($c, $p->party_id, $p->direction);
             $this->checkAdvance($c, $p, $date, $amount);
             $this->cash($c, $cash);
             $ar = $p->direction === 'ar';
             $entry = $this->journal($c, $a, $date, 'refund', 'REF', [
                 $this->line($this->advanceAccount($c, $p->direction), $ar, $amount, $p->party_id),
                 $this->line($cash, ! $ar, $amount, $p->party_id),
-            ]);
+            ], reason: $reason);
             $this->insert('payments', $c, [
                 'party_id' => $p->party_id, 'direction' => $p->direction, 'cash_account_id' => $cash,
                 'journal_entry_id' => $entry, 'refund_of_id' => $payment, 'amount' => $amount,
-                'initial_advance' => Money::ZERO,
-            ]);
+                'initial_advance' => Money::ZERO, 'method' => $method, 'reference' => $reference, 'notes' => $notes,
+            ] + $this->voucherSnapshot($c, $settings, $p->party_id, $cash));
 
             return $entry;
-        });
+        }, Access::REVERSE);
+    }
+
+    private function voucherSnapshot(int $company, object $settings, int $party, int $cash): array
+    {
+        $snapshot = $this->issueSnapshot($company, $settings, (object) ['party_id' => $party]);
+        $identity = json_decode($snapshot['issued_identity'], true, flags: JSON_THROW_ON_ERROR);
+        $account = $this->row('accounts', $company, $cash);
+        $identity['account'] = ['name' => $account->name, 'code' => $account->code, 'kind' => $account->kind];
+        $snapshot['issued_identity'] = json_encode($identity, JSON_THROW_ON_ERROR);
+
+        return $snapshot;
+    }
+
+    /** Available at the cutoff; optionally reserve later effective uses for a backdated action. */
+    public function advanceAvailable(Company $company, User $actor, int $id, string $date, bool $capacity = false): string
+    {
+        $this->date($date);
+
+        return DB::transaction(function () use ($company, $actor, $id, $date, $capacity): string {
+            $c = $this->lockCompany($company, $actor, Access::READ)->id;
+            $p = $this->row('payments', $c, $id);
+            if ($p->refund_of_id !== null || ! $this->active($c, $p->journal_entry_id, $date)) {
+                return Money::ZERO;
+            }
+            $minimum = $this->unused($c, $p, $date);
+            if ($capacity) {
+                foreach ($this->boundaries($c, [...$this->paymentEvents($c, $id), $p->journal_entry_id], $date) as $day) {
+                    $value = $this->unused($c, $p, $day);
+                    if (bccomp($value, $minimum, 2) < 0) {
+                        $minimum = $value;
+                    }
+                }
+            }
+
+            return $minimum;
+        }, 3);
+    }
+
+    public function allocationCapacity(Company $company, User $actor, int $id, string $date): string
+    {
+        $this->date($date);
+
+        return DB::transaction(function () use ($company, $actor, $id, $date): string {
+            $c = $this->lockCompany($company, $actor, Access::READ)->id;
+            $doc = $this->row('obligations', $c, $id);
+            $minimum = $this->open($c, $doc, $date);
+            if ($doc->journal_entry_id !== null) {
+                foreach ($this->boundaries($c, [...$this->obligationEvents($c, $id), $doc->journal_entry_id], $date) as $day) {
+                    $value = $this->open($c, $doc, $day);
+                    if (bccomp($value, $minimum, 2) < 0) {
+                        $minimum = $value;
+                    }
+                }
+            }
+
+            return $minimum;
+        }, 3);
     }
 
     public function credit(Company $company, User $actor, string $key, int $id, string $date, string $amount, string $reason): int
@@ -508,7 +580,7 @@ final class Ledger
         if ($p->refund_of_id !== null || ! $this->active($c, $p->journal_entry_id, $date)) {
             throw new LedgerConflict('This payment is not an eligible advance source.');
         }
-        foreach ($this->boundaries($c, $this->paymentEvents($c, $p->id), $date) as $day) {
+        foreach ($this->boundaries($c, [...$this->paymentEvents($c, $p->id), $p->journal_entry_id], $date) as $day) {
             if (bccomp($this->unused($c, $p, $day), $amount, 2) < 0) {
                 throw new LedgerConflict('This application exceeds the available advance.');
             }
