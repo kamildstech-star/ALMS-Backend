@@ -2,7 +2,6 @@
 
 namespace App\Domain\Reporting;
 
-use App\Domain\Ledger\Ledger;
 use App\Domain\Ledger\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -10,9 +9,9 @@ use Illuminate\Support\Facades\DB;
 
 final class Dashboard
 {
-    public function __construct(private readonly Ledger $ledger) {}
+    public function __construct(private readonly Outstanding $outstanding) {}
 
-    public const AGES = ['not_due', '1_30', '31_60', '61_90', '91_plus', 'brought_forward'];
+    public const AGES = Outstanding::AGES;
 
     public function read(int $company, string $from, string $to): array
     {
@@ -37,8 +36,8 @@ final class Dashboard
             ->whereIn('a.kind', ['ar', 'ap', 'customer_advance', 'supplier_advance', 'cash', 'bank'])
             ->leftJoin('journal_entries as original', function ($join): void {
                 $join->on('original.id', '=', 'j.reverses_id')->on('original.company_id', '=', 'j.company_id');
-            })->select('j.business_date', 'j.operation', 'original.operation as original_operation', 'a.kind', 'l.side', 'l.amount', 'l.party_id');
-        foreach ($lines->cursor() as $row) {
+            })->select('j.business_date', 'j.operation', 'original.operation as original_operation', 'a.kind', 'l.side', 'l.amount', 'l.party_id', 'l.id as line_id');
+        foreach ($lines->lazyById(500, 'l.id', 'line_id') as $row) {
             $amount = bcadd((string) $row->amount, '0', 2);
             $cash = in_array($row->kind, ['cash', 'bank'], true);
             $kind = $cash ? 'cash' : $row->kind;
@@ -83,27 +82,8 @@ final class Dashboard
         }
 
         $ages = array_fill_keys(['ar', 'ap'], array_fill_keys(self::AGES, $zero));
-        // Bulk effective obligations and settlement rollup. Same predicate as Ledger::due;
-        // use BCMath, never database floating point aggregation (including SQLite smoke tests).
-        $principal = $this->ledger->effectiveQuery($company, DB::table('obligations')->where('company_id', $company)->where('status', 'posted'), $to);
-        $settlements = [];
-        foreach (['payment_allocations', 'credit_notes'] as $table) {
-            foreach ($this->ledger->effectiveQuery($company, DB::table($table)->where('company_id', $company), $to)->select('obligation_id', 'amount')->cursor() as $row) {
-                $settlements[$row->obligation_id] = bcadd($settlements[$row->obligation_id] ?? $zero, (string) $row->amount, 2);
-            }
-        }
-        foreach ($principal->select('id', 'kind', 'direction', 'due_date', 'amount')->cursor() as $row) {
-            $due = bcsub((string) $row->amount, $settlements[$row->id] ?? $zero, 2);
-            $overdue = CarbonImmutable::parse($row->due_date)->diffInDays($end, false);
-            $age = match (true) {
-                $row->kind === 'opening' => 'brought_forward',
-                $overdue <= 0 => 'not_due',
-                $overdue <= 30 => '1_30',
-                $overdue <= 60 => '31_60',
-                $overdue <= 90 => '61_90',
-                default => '91_plus',
-            };
-            $ages[$row->direction][$age] = bcadd($ages[$row->direction][$age], $due, 2);
+        foreach ($this->outstanding->rows($company, $to) as $row) {
+            $ages[$row['direction']][$row['age']] = bcadd($ages[$row['direction']][$row['age']], $row['outstanding'], 2);
         }
         $top = [];
         $difference = [];

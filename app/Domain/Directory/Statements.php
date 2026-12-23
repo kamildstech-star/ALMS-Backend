@@ -33,7 +33,7 @@ final class Statements
             ->orderBy('j.business_date')->orderBy('j.sequence')->orderBy('a.kind')->orderBy('l.id');
         $running = $this->zeros($entity);
         $pending = null;
-        foreach ($query->select('j.id', 'j.business_date', 'j.sequence', 'j.number', 'j.operation', 'j.reason', 'o.description as document_description', 'o.reference as document_reference', 'p.reference as payment_reference', 'p.notes as payment_notes', 'a.kind', 'l.side', 'l.amount')->cursor() as $line) {
+        foreach ($query->select('j.id', 'j.business_date', 'j.sequence', 'j.number', 'j.operation', 'j.reason', 'o.description as document_description', 'o.reference as document_reference', 'p.reference as payment_reference', 'p.notes as payment_notes', 'a.kind', 'l.side', 'l.amount')->lazy(500) as $line) {
             $bucket = $entity === 'parties' ? $line->kind : 'cash';
             if ($pending !== null && ($pending['id'] !== $line->id || $pending['bucket'] !== $bucket)) {
                 yield $this->finish($pending, $running);

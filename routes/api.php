@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\DirectoryController;
 use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\FinancialReportController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ReadinessController;
 use App\Http\Controllers\ReportingController;
@@ -14,6 +15,12 @@ Route::get('/auth/config', [WorkspaceController::class, 'configuration']);
 Route::middleware(['auth:web'])->group(function (): void {
     Route::post('/company', [WorkspaceController::class, 'selectCompany']);
     Route::middleware(CompanyContext::class)->group(function (): void {
+        Route::get('/report-options', [FinancialReportController::class, 'options']);
+        Route::get('/reports/{report}', [FinancialReportController::class, 'index']);
+        Route::get('/reports/{report}/print', [FinancialReportController::class, 'print']);
+        Route::post('/exports', [FinancialReportController::class, 'createExport'])->middleware('throttle:10,1');
+        Route::get('/exports/{id}', [FinancialReportController::class, 'exportStatus'])->whereUuid('id');
+        Route::get('/exports/{id}/download', [FinancialReportController::class, 'download'])->whereUuid('id');
         Route::get('/dashboard', [ReportingController::class, 'dashboard']);
         Route::get('/journal/{record}', [ReportingController::class, 'journal'])->whereNumber('record');
         foreach (['parties', 'accounts'] as $directory) {

@@ -93,7 +93,7 @@ final class StatementExport
         }
         try {
             foreach (self::rows($snapshot, $data) as $row) {
-                fputcsv($stream, array_map(static fn ($v) => preg_match('/^[\s]*[=+@\-]/u', $v) ? "'".$v : $v, $row), escape: '');
+                fputcsv($stream, array_map(static fn ($v) => preg_match('/^(?:[\t\r\n]|[\s\x{FEFF}]*[=+@\-＝＋＠－])/u', $v) ? "'".$v : $v, $row), escape: '');
             }
             rewind($stream);
 
