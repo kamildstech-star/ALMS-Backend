@@ -20,6 +20,10 @@ test("private HTTPS staging: authentication, exact ledger, Urdu print/export and
     if (!url || !password || !edge) return;
     const unauthenticated = await apiRequest.newContext({
         ignoreHTTPSErrors: true,
+        httpCredentials: {
+            username: "not-authorized",
+            password: "not-authorized",
+        },
     });
     expect((await unauthenticated.get(url + "/")).status()).toBe(401);
     await unauthenticated.dispose();
@@ -176,6 +180,39 @@ test("private HTTPS staging: authentication, exact ledger, Urdu print/export and
     );
     expect(pdf.status()).toBe(200);
     expect((await pdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
+    const receiptId = (await receipt.json()).data.id;
+    const receiptPrint = await get("/api/v1/payments/" + receiptId + "/print");
+    expect(receiptPrint.status()).toBe(200);
+    expect(receiptPrint.headers()["content-language"]).toBe("ur");
+    expect(await receiptPrint.text()).toContain("وصولی کا واؤچر");
+    const receiptPdf = await get("/api/v1/payments/" + receiptId + "/pdf");
+    expect(receiptPdf.status()).toBe(200);
+    expect(receiptPdf.headers()["content-language"]).toBe("ur");
+    expect((await receiptPdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
+    await page.getByTestId("language-ur").click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "ur");
+    expect(
+        (
+            await mutate(
+                "/api/v1/settings",
+                { document_language: "en" },
+                "PATCH",
+            )
+        ).status(),
+    ).toBe(200);
+    const english = await get("/api/v1/payments/" + receiptId + "/print");
+    expect(english.headers()["content-language"]).toBe("en");
+    expect(await english.text()).toContain("RECEIPT VOUCHER");
+    expect(
+        (
+            await mutate(
+                "/api/v1/settings",
+                { document_language: "ur" },
+                "PATCH",
+            )
+        ).status(),
+    ).toBe(200);
+    await page.getByTestId("language-en").click();
     const report = await get("/api/v1/reports/receivables?to=2020-01-02");
     expect(report.status()).toBe(200);
     const snapshot = (await report.json()).data;

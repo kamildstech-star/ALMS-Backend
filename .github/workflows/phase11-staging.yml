@@ -75,6 +75,8 @@ jobs:
             cid=$("${stack[@]}" ps -q "$service")
             test "$(docker inspect "$cid" --format '{{json .HostConfig.PortBindings}}' | jq -r 'length')" = "0"
           done
+          # Separate curl process with no credentials proves the edge gate itself (Playwright default credentials are inherited).
+          test "$(curl -ksS -o /dev/null -w '%{http_code}' https://localhost:18443/)" = "401"
           curl -kfsS --retry 12 --retry-all-errors --retry-delay 2 --user "review:$edge_password" https://localhost:18443/api/v1/health | grep '"status":"ready"'
           "${stack[@]}" exec -T -e APP_ENV=testing -e ALMS_BROWSER_OWNER_PASSWORD="$owner_password" backend php tests/bootstrap-ci-owner.php
           export ALMS_STAGING_URL=https://localhost:18443 ALMS_EDGE_PASSWORD="$edge_password" ALMS_BROWSER_OWNER_PASSWORD="$owner_password"
