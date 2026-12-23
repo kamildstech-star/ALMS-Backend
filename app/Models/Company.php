@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Company extends Model
 {
-    protected $fillable = ['display_name', 'legal_name', 'address', 'phone', 'currency', 'timezone', 'invoice_prefix'];
+    protected $fillable = ['display_name', 'legal_name', 'address', 'phone', 'currency', 'timezone', 'invoice_prefix', 'document_language'];
 
     public function users(): BelongsToMany
     {

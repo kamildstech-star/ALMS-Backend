@@ -166,6 +166,55 @@ final class DocumentTest extends TestCase
         }
     }
 
+    public function test_document_language_is_scoped_independent_and_renders_urdu_invoice_and_voucher(): void
+    {
+        [$company, $owner, $party, $cash] = $this->workspace();
+        $this->actingAs($owner, 'web');
+        $this->getJson('/api/v1/settings')->assertOk()->assertJsonPath('data.document_language', 'en');
+        $this->patchJson('/api/v1/settings', ['document_language' => 'fr'])->assertUnprocessable();
+        Storage::fake('local');
+        $image = imagecreatetruecolor(96, 40);
+        imagefill($image, 0, 0, imagecolorallocate($image, 22, 88, 73));
+        ob_start();
+        imagepng($image);
+        $logo = ob_get_clean();
+        Storage::disk('local')->put('fixture/urdu-logo.png', $logo);
+        $company->forceFill(['display_name' => 'مثالی تجارتی کمپنی', 'logo_path' => 'fixture/urdu-logo.png'])->save();
+        DB::table('parties')->where('id', $party)->update(['name' => 'مثالی گاہک', 'address' => 'Faisalabad, Pakistan']);
+        $draft = $this->invoice($party, 'urdu-invoice');
+        $draft['items'] = [['description' => 'تجارتی خدمات', 'quantity' => '1', 'unit_price' => '100000']];
+        $id = $this->postJson('/api/v1/invoices', $draft)->assertCreated()->json('data.id');
+        $this->postJson('/api/v1/invoices/'.$id.'/post', ['idempotency_key' => 'urdu-post', 'revision' => 1])->assertOk();
+        $journal = (new Ledger)->payment($company, $owner, 'urdu-receipt', $party, 'ar', $cash, '2020-01-02', '40000', [$id => '40000'], method: 'bank_transfer');
+        $payment = DB::table('payments')->where('company_id', $company->id)->where('journal_entry_id', $journal)->value('id');
+        $this->get('/api/v1/invoices/'.$id.'/print')->assertOk()->assertHeader('Content-Language', 'en')->assertSee('INVOICE');
+        $this->patchJson('/api/v1/settings', ['document_language' => 'ur'])->assertOk()->assertJsonPath('data.document_language', 'ur');
+        $this->withHeader('X-ALMS-Language', 'en');
+        $invoice = $this->get('/api/v1/invoices/'.$id.'/print?as_of=2020-01-02')->assertOk()->assertHeader('Content-Language', 'ur')
+            ->assertSee('dir="rtl"', false)->assertSee('فروخت کی انوائس')->assertSee('مثالی گاہک')->assertSee('تجارتی خدمات')
+            ->assertSee('100,000.00')->assertSee('60,000.00')->assertSee('2020-01-02');
+        $this->assertStringContainsString('data:image/png;base64,'.base64_encode($logo), $invoice->getContent());
+        $this->assertStringContainsString('font-src data:', $invoice->headers->get('Content-Security-Policy'));
+        $this->get('/api/v1/payments/'.$payment.'/print')->assertOk()->assertHeader('Content-Language', 'ur')
+            ->assertSee('وصولی کا واؤچر')->assertSee('بینک ٹرانسفر')->assertSee('40,000.00');
+        $invoicePdf = $this->get('/api/v1/invoices/'.$id.'/pdf?as_of=2020-01-02')->assertOk()->assertHeader('Content-Language', 'ur')->assertHeader('Content-Type', 'application/pdf')->getContent();
+        $voucherPdf = $this->get('/api/v1/payments/'.$payment.'/pdf')->assertOk()->assertHeader('Content-Language', 'ur')->assertHeader('Content-Type', 'application/pdf')->getContent();
+        foreach (['Invoice' => $invoicePdf, 'Receipt' => $voucherPdf] as $name => $pdf) {
+            $this->assertStringStartsWith('%PDF-', $pdf);
+            $this->assertGreaterThan(5000, strlen($pdf));
+            if (getenv('ALMS_URDU_PDF_FIXTURE_DIR')) {
+                file_put_contents(getenv('ALMS_URDU_PDF_FIXTURE_DIR').'/ALMS-Urdu-'.$name.'.pdf', $pdf);
+            }
+        }
+        $this->getJson('/api/v1/invoices/'.$id.'?as_of=2020-01-02')->assertOk()->assertJsonPath('data.due', '60000.00')->assertJsonPath('data.amount', '100000.00');
+        $this->patchJson('/api/v1/settings', ['document_language' => 'en'])->assertOk();
+        $this->withHeader('X-ALMS-Language', 'ur')->get('/api/v1/payments/'.$payment.'/print')->assertOk()->assertHeader('Content-Language', 'en')->assertSee('RECEIPT VOUCHER');
+        [$foreign, $viewer] = $this->workspace('viewer');
+        $this->actingAs($viewer, 'web')->withSession(['company_id' => $foreign->id]);
+        $this->patchJson('/api/v1/settings', ['document_language' => 'ur'])->assertForbidden();
+        $this->get('/api/v1/invoices/'.$id.'/pdf')->assertForbidden();
+    }
+
     private function workspace(string $role = 'owner'): array
     {
         $company = Company::create(['display_name' => 'Fictional invoice workspace']);

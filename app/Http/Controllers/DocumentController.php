@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Documents\DocumentRead;
+use App\Domain\Documents\UrduPdf;
 use App\Domain\Ledger\Ledger;
 use App\Domain\Ledger\LedgerConflict;
 use App\Domain\Workspace\Access;
@@ -226,33 +227,39 @@ final class DocumentController
             }
             $data = $this->output($request, $company, $record, $params['as_of'] ?? null);
             $data['logo'] = DB::table('obligations')->where('company_id', $company->id)->where('id', $record)->value('issued_logo');
-            Audit::record('document.print_requested', $request->user(), $company, $request, ['obligation_id' => $record, 'as_of' => $data['as_of']]);
+            $data['language'] = Company::query()->whereKey($company->id)->value('document_language') === 'ur' ? 'ur' : 'en';
+            Audit::record('document.print_requested', $request->user(), $company, $request, ['obligation_id' => $record, 'as_of' => $data['as_of'], 'language' => $data['language']]);
 
             return $data;
         });
         $pdf = $request->routeIs('*.pdf');
-        $html = view('documents.paper', ['doc' => $data, 'pdf' => $pdf])->render();
+        $html = view('documents.paper', ['doc' => $data, 'pdf' => $pdf, 'language' => $data['language']])->render();
         if (! $pdf) {
-            return response($html, 200, ['Content-Type' => 'text/html; charset=UTF-8', 'Cache-Control' => 'private, no-store',
-                'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+            return response($html, 200, ['Content-Type' => 'text/html; charset=UTF-8', 'Content-Language' => $data['language'], 'Cache-Control' => 'private, no-store',
+                'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
                 'X-Content-Type-Options' => 'nosniff']);
         }
-        $options = new Options;
-        $options->setIsRemoteEnabled(false);
-        $options->setIsPhpEnabled(false);
-        $options->setIsJavascriptEnabled(false);
-        $options->setDefaultFont('DejaVu Sans');
-        $options->setDefaultMediaType('print');
-        $dompdf = new Dompdf($options);
-        $dompdf->setPaper('A4');
-        $dompdf->loadHtml($html, 'UTF-8');
-        $dompdf->render();
-        $canvas = $dompdf->getCanvas();
-        $font = $dompdf->getFontMetrics()->getFont('DejaVu Sans', 'normal');
-        $canvas->page_text(42, 815, $data['number'].'  ·  Page {PAGE_NUM} of {PAGE_COUNT}', $font, 8, [0.32, 0.40, 0.41]);
+        if ($data['language'] === 'ur') {
+            $bytes = UrduPdf::render($html);
+        } else {
+            $options = new Options;
+            $options->setIsRemoteEnabled(false);
+            $options->setIsPhpEnabled(false);
+            $options->setIsJavascriptEnabled(false);
+            $options->setDefaultFont('DejaVu Sans');
+            $options->setDefaultMediaType('print');
+            $dompdf = new Dompdf($options);
+            $dompdf->setPaper('A4');
+            $dompdf->loadHtml($html, 'UTF-8');
+            $dompdf->render();
+            $canvas = $dompdf->getCanvas();
+            $font = $dompdf->getFontMetrics()->getFont('DejaVu Sans', 'normal');
+            $canvas->page_text(42, 815, $data['number'].'  ·  Page {PAGE_NUM} of {PAGE_COUNT}', $font, 8, [0.32, 0.40, 0.41]);
+            $bytes = $dompdf->output();
+        }
         $name = preg_replace('/[^A-Z0-9_-]/i', '_', $data['number']).'.pdf';
 
-        return response($dompdf->output(), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="'.$name.'"',
+        return response($bytes, 200, ['Content-Type' => 'application/pdf', 'Content-Language' => $data['language'], 'Content-Disposition' => 'attachment; filename="'.$name.'"',
             'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 

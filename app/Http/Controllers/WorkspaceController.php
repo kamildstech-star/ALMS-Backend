@@ -66,6 +66,7 @@ final class WorkspaceController
             'phone' => ['sometimes', 'nullable', 'string', 'max:40'],
             'currency' => ['sometimes', Rule::in(['PKR'])],
             'timezone' => ['sometimes', 'required', 'timezone:all', 'max:64'],
+            'document_language' => ['sometimes', 'required', Rule::in(['en', 'ur'])],
             'invoice_prefix' => ['sometimes', 'required', 'string', 'max:16', 'regex:/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/'],
         ]);
         DB::transaction(function () use ($company, $data, $request): void {
@@ -208,7 +209,7 @@ final class WorkspaceController
 
     private function settingsPayload(Company $company): array
     {
-        return $company->only('id', 'display_name', 'legal_name', 'address', 'phone', 'currency', 'timezone', 'invoice_prefix')
+        return $company->only('id', 'display_name', 'legal_name', 'address', 'phone', 'currency', 'timezone', 'invoice_prefix', 'document_language')
             + ['logo_url' => $company->logo_path === null ? null : '/api/v1/settings/logo'];
     }
 

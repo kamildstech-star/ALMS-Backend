@@ -7459,6 +7459,12 @@
           },
           "invoice_prefix": {
             "type": "string"
+          },
+          "document_language": {
+            "type": "string",
+            "enum": ["en", "ur"],
+            "default": "en",
+            "description": "Language for invoice and voucher print/PDF, independent of UI language."
           }
         }
       },

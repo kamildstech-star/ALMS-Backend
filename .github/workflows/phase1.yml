@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: kamildstech-star/ALMS-Frontend
-          ref: dda75d04ab5e8f289dd542b7b55ccba5dce91478
+          ref: e38546668d8f03ee4be14a281f0ba753868eba6a
           path: frontend
       - name: Assemble Compose workspace
         run: |
@@ -37,6 +37,13 @@ jobs:
           npm run typecheck
           npm run build
           npm audit --audit-level=high
+      - name: Audit Urdu PDF dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pdf-audit"
+          "$RUNNER_TEMP/pdf-audit/bin/pip" install pip-audit==2.10.1
+          # CVE-2026-137940: moderate, TIFF/ImageMath path is not used or reachable here.
+          # See docs/LOCALIZATION.md; remove exception when upstream publishes the fixed release.
+          "$RUNNER_TEMP/pdf-audit/bin/pip-audit" --no-deps --disable-pip -r backend/scripts/urdu-pdf-requirements.txt --ignore-vuln CVE-2026-137940
       - name: Compose, migrate and test on MySQL
         run: |
           cp .env.example .env

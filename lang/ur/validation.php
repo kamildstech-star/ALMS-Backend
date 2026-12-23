@@ -55,6 +55,7 @@ return [
         'phone' => 'فون',
         'currency' => 'کرنسی',
         'timezone' => 'ٹائم زون',
+        'document_language' => 'دستاویز کی زبان',
         'invoice_prefix' => 'انوائس کا سابقہ',
         'logo' => 'لوگو',
         'role' => 'کردار',
