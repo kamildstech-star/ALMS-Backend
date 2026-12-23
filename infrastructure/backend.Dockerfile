@@ -1,7 +1,8 @@
 FROM composer:2 AS composer-bin
 FROM php:8.4-fpm-bookworm
-RUN apt-get update && apt-get install -y --no-install-recommends git unzip libzip-dev libxml2-dev libonig-dev \
-    && docker-php-ext-install bcmath mbstring pdo_mysql zip \
+RUN apt-get update && apt-get install -y --no-install-recommends git unzip libzip-dev libxml2-dev libonig-dev libpng-dev libjpeg62-turbo-dev libwebp-dev \
+    && docker-php-ext-configure gd --with-jpeg --with-webp \
+    && docker-php-ext-install bcmath mbstring pdo_mysql zip gd \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=composer-bin /usr/bin/composer /usr/local/bin/composer
 WORKDIR /srv/backend

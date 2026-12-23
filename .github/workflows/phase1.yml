@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: kamildstech-star/ALMS-Frontend
-          ref: a666e02b5bb00990682dfa0da253b76ce2eb6eed
+          ref: ec759f4389cee584942fc615c4cc638458e7b624
           path: frontend
       - name: Assemble Compose workspace
         run: |
@@ -53,14 +53,14 @@ jobs:
           curl --retry 5 --retry-connrefused -fsS http://localhost:8080/api/v1/health | grep '"status":"ready"'
           curl -fsS http://localhost:8080/ | grep 'ALMS'
           curl -fsS http://localhost:8080/sanctum/csrf-cookie -o /dev/null
-      - name: Browser authentication and directory on MySQL and Nginx
+      - name: Browser authentication, directory and documents on MySQL and Nginx
         run: |
           password=$(openssl rand -hex 24)
           echo "::add-mask::$password"
           docker compose exec -T -e APP_ENV=testing -e ALMS_BROWSER_OWNER_PASSWORD="$password" backend php tests/bootstrap-ci-owner.php
           cd frontend
           npm exec playwright install --with-deps chromium
-          ALMS_BROWSER_BASE_URL=http://localhost:8080 ALMS_BROWSER_OWNER_PASSWORD="$password" npm run test:browser -- tests/auth-integration.spec.ts tests/directory-integration.spec.ts
+          ALMS_BROWSER_BASE_URL=http://localhost:8080 ALMS_BROWSER_OWNER_PASSWORD="$password" npm run test:browser -- tests/auth-integration.spec.ts tests/directory-integration.spec.ts tests/documents-integration.spec.ts
       - name: Save Phase 5 visual review
         if: always()
         uses: actions/upload-artifact@v4
@@ -69,6 +69,16 @@ jobs:
           path: |
             frontend/test-results/**/party-desktop.png
             frontend/test-results/**/account-mobile.png
+          if-no-files-found: ignore
+      - name: Save Phase 6 visual review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alms-invoice-review
+          path: |
+            frontend/test-results/**/invoice-desktop.png
+            frontend/test-results/**/invoice-mobile.png
+            frontend/test-results/**/invoice-demo.pdf
           if-no-files-found: ignore
       - name: Verify concurrent ledger posting on two MySQL sessions
         run: docker compose exec -T -e APP_ENV=testing -e ALMS_LEDGER_DISPOSABLE_MYSQL=1 -e SESSION_DRIVER=array -e CACHE_STORE=array -e QUEUE_CONNECTION=sync backend php tests/mysql-ledger-concurrency.php

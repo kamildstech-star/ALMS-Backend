@@ -777,6 +777,67 @@
               "minimum": 1,
               "maximum": 100
             }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 180
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "ar",
+                "ap"
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "invoice",
+                "bill",
+                "manual",
+                "opening"
+              ]
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "draft",
+                "void",
+                "scheduled",
+                "outstanding",
+                "overdue",
+                "settled",
+                "reversed"
+              ]
+            }
+          },
+          {
+            "name": "party_id",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           }
         ]
       },
@@ -808,6 +869,16 @@
           },
           "422": {
             "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -820,7 +891,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Document"
+                "$ref": "#/components/schemas/DocumentDraftCreate"
               }
             }
           }
@@ -865,6 +936,14 @@
             "schema": {
               "type": "integer",
               "minimum": 1
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
             }
           }
         ]
@@ -920,7 +999,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Document"
+                "$ref": "#/components/schemas/DocumentDraftUpdate"
               }
             }
           }
@@ -983,7 +1062,32 @@
               "maxLength": 128
             }
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_-]{1,96}$"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "idempotency_key",
+                  "revision"
+                ]
+              }
+            }
+          }
+        },
+        "description": "Posts only the reviewed draft revision. Matching request replay returns the existing result."
       }
     },
     "/invoices/{id}/reverse": {
@@ -1048,7 +1152,26 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Correction"
+                "type": "object",
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_-]{1,96}$"
+                  },
+                  "date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "idempotency_key",
+                  "date",
+                  "reason"
+                ]
               }
             }
           }
@@ -1061,7 +1184,7 @@
         "x-phase": 6,
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "A4 PDF",
             "content": {
               "application/pdf": {
                 "schema": {
@@ -1095,8 +1218,17 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           }
-        ]
+        ],
+        "description": "Export-authorized issued invoice/bill, with immutable issued details and dated settlement section."
       }
     },
     "/invoices/{id}/credit": {
@@ -1161,7 +1293,31 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Correction"
+                "type": "object",
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_-]{1,96}$"
+                  },
+                  "date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,16}(\\.[0-9]{1,2})?$"
+                  }
+                },
+                "required": [
+                  "idempotency_key",
+                  "date",
+                  "reason",
+                  "amount"
+                ]
               }
             }
           }
@@ -1215,6 +1371,67 @@
               "minimum": 1,
               "maximum": 100
             }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 180
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "ar",
+                "ap"
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "invoice",
+                "bill",
+                "manual",
+                "opening"
+              ]
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "draft",
+                "void",
+                "scheduled",
+                "outstanding",
+                "overdue",
+                "settled",
+                "reversed"
+              ]
+            }
+          },
+          {
+            "name": "party_id",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           }
         ]
       },
@@ -1246,6 +1463,16 @@
           },
           "422": {
             "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1258,7 +1485,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Document"
+                "$ref": "#/components/schemas/DocumentDraftCreate"
               }
             }
           }
@@ -1303,6 +1530,14 @@
             "schema": {
               "type": "integer",
               "minimum": 1
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
             }
           }
         ]
@@ -1358,7 +1593,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Document"
+                "$ref": "#/components/schemas/DocumentDraftUpdate"
               }
             }
           }
@@ -1421,7 +1656,32 @@
               "maxLength": 128
             }
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_-]{1,96}$"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "idempotency_key",
+                  "revision"
+                ]
+              }
+            }
+          }
+        },
+        "description": "Posts only the reviewed draft revision. Matching request replay returns the existing result."
       }
     },
     "/bills/{id}/reverse": {
@@ -1486,7 +1746,26 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Correction"
+                "type": "object",
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_-]{1,96}$"
+                  },
+                  "date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "idempotency_key",
+                  "date",
+                  "reason"
+                ]
               }
             }
           }
@@ -1499,7 +1778,7 @@
         "x-phase": 6,
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "A4 PDF",
             "content": {
               "application/pdf": {
                 "schema": {
@@ -1533,8 +1812,17 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           }
-        ]
+        ],
+        "description": "Export-authorized issued invoice/bill, with immutable issued details and dated settlement section."
       }
     },
     "/bills/{id}/credit": {
@@ -1599,7 +1887,31 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Correction"
+                "type": "object",
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_-]{1,96}$"
+                  },
+                  "date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,16}(\\.[0-9]{1,2})?$"
+                  }
+                },
+                "required": [
+                  "idempotency_key",
+                  "date",
+                  "reason",
+                  "amount"
+                ]
               }
             }
           }
@@ -1653,6 +1965,67 @@
               "minimum": 1,
               "maximum": 100
             }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 180
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "ar",
+                "ap"
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "invoice",
+                "bill",
+                "manual",
+                "opening"
+              ]
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "draft",
+                "void",
+                "scheduled",
+                "outstanding",
+                "overdue",
+                "settled",
+                "reversed"
+              ]
+            }
+          },
+          {
+            "name": "party_id",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           }
         ]
       },
@@ -1684,6 +2057,16 @@
           },
           "422": {
             "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1696,7 +2079,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Document"
+                "$ref": "#/components/schemas/DocumentDraftCreate"
               }
             }
           }
@@ -1741,6 +2124,14 @@
             "schema": {
               "type": "integer",
               "minimum": 1
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
             }
           }
         ]
@@ -1796,7 +2187,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Document"
+                "$ref": "#/components/schemas/DocumentDraftUpdate"
               }
             }
           }
@@ -1859,7 +2250,32 @@
               "maxLength": 128
             }
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_-]{1,96}$"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "idempotency_key",
+                  "revision"
+                ]
+              }
+            }
+          }
+        },
+        "description": "Posts only the reviewed draft revision. Matching request replay returns the existing result."
       }
     },
     "/obligations/{id}/reverse": {
@@ -1924,7 +2340,26 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Correction"
+                "type": "object",
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_-]{1,96}$"
+                  },
+                  "date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "idempotency_key",
+                  "date",
+                  "reason"
+                ]
               }
             }
           }
@@ -1937,7 +2372,7 @@
         "x-phase": 6,
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "A4 PDF",
             "content": {
               "application/pdf": {
                 "schema": {
@@ -1971,8 +2406,17 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           }
-        ]
+        ],
+        "description": "Export-authorized issued invoice/bill, with immutable issued details and dated settlement section."
       }
     },
     "/obligations/{id}/credit": {
@@ -2037,7 +2481,31 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Correction"
+                "type": "object",
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_-]{1,96}$"
+                  },
+                  "date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,16}(\\.[0-9]{1,2})?$"
+                  }
+                },
+                "required": [
+                  "idempotency_key",
+                  "date",
+                  "reason",
+                  "amount"
+                ]
               }
             }
           }
@@ -3576,6 +4044,690 @@
         ],
         "description": "Authorized complete CSV as of cutoff, using the same journal calculation."
       }
+    },
+    "/invoices/{id}/void": {
+      "post": {
+        "operationId": "voidInvoices",
+        "x-phase": 6,
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "revision"
+                ]
+              }
+            }
+          }
+        },
+        "description": "Void a draft with no posting."
+      }
+    },
+    "/invoices/{id}/credits/{credit}/reverse": {
+      "post": {
+        "operationId": "reverseInvoicesCredit",
+        "x-phase": 6,
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "credit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_-]{1,96}$"
+                  },
+                  "date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "idempotency_key",
+                  "date",
+                  "reason"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/invoices/{id}/print": {
+      "get": {
+        "operationId": "printInvoices",
+        "x-phase": 6,
+        "responses": {
+          "200": {
+            "description": "A4 printable HTML",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "description": "Export-authorized issued invoice/bill, with immutable issued details and dated settlement section."
+      }
+    },
+    "/bills/{id}/void": {
+      "post": {
+        "operationId": "voidBills",
+        "x-phase": 6,
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "revision"
+                ]
+              }
+            }
+          }
+        },
+        "description": "Void a draft with no posting."
+      }
+    },
+    "/bills/{id}/credits/{credit}/reverse": {
+      "post": {
+        "operationId": "reverseBillsCredit",
+        "x-phase": 6,
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "credit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_-]{1,96}$"
+                  },
+                  "date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "idempotency_key",
+                  "date",
+                  "reason"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bills/{id}/print": {
+      "get": {
+        "operationId": "printBills",
+        "x-phase": 6,
+        "responses": {
+          "200": {
+            "description": "A4 printable HTML",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "description": "Export-authorized issued invoice/bill, with immutable issued details and dated settlement section."
+      }
+    },
+    "/obligations/{id}/void": {
+      "post": {
+        "operationId": "voidObligations",
+        "x-phase": 6,
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "revision"
+                ]
+              }
+            }
+          }
+        },
+        "description": "Void a draft with no posting."
+      }
+    },
+    "/obligations/{id}/credits/{credit}/reverse": {
+      "post": {
+        "operationId": "reverseObligationsCredit",
+        "x-phase": 6,
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "credit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_-]{1,96}$"
+                  },
+                  "date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "idempotency_key",
+                  "date",
+                  "reason"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/obligations/{id}/print": {
+      "get": {
+        "operationId": "printObligations",
+        "x-phase": 6,
+        "responses": {
+          "200": {
+            "description": "A4 printable HTML",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "description": "Export-authorized issued invoice/bill, with immutable issued details and dated settlement section."
+      }
     }
   },
   "components": {
@@ -3831,19 +4983,20 @@
             "format": "date"
           },
           "reference": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 120
           },
-          "direction": {
-            "enum": [
-              "AR",
-              "AP"
-            ]
+          "description": {
+            "type": "string",
+            "maxLength": 500
           },
           "amount": {
-            "$ref": "#/components/schemas/Money"
+            "type": "string",
+            "pattern": "^[0-9]{1,16}(\\.[0-9]{1,2})?$"
           },
-          "lines": {
+          "items": {
             "type": "array",
+            "maxItems": 100,
             "items": {
               "type": "object",
               "required": [
@@ -3853,16 +5006,20 @@
               ],
               "properties": {
                 "description": {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 255
                 },
                 "quantity": {
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[0-9]{1,14}(\\.[0-9]{1,4})?$"
                 },
                 "unit_price": {
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[0-9]{1,14}(\\.[0-9]{1,4})?$"
                 },
                 "discount": {
-                  "$ref": "#/components/schemas/Money"
+                  "type": "string",
+                  "pattern": "^[0-9]{1,14}(\\.[0-9]{1,4})?$"
                 }
               }
             }
@@ -4199,6 +5356,158 @@
             }
           }
         ]
+      },
+      "DocumentDraftCreate": {
+        "type": "object",
+        "required": [
+          "party_id",
+          "business_date",
+          "kind",
+          "direction",
+          "idempotency_key"
+        ],
+        "properties": {
+          "party_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "business_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "due_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "reference": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]{1,16}(\\.[0-9]{1,2})?$"
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "required": [
+                "description",
+                "quantity",
+                "unit_price"
+              ],
+              "properties": {
+                "description": {
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "quantity": {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,14}(\\.[0-9]{1,4})?$"
+                },
+                "unit_price": {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,14}(\\.[0-9]{1,4})?$"
+                },
+                "discount": {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,14}(\\.[0-9]{1,4})?$"
+                }
+              }
+            }
+          },
+          "kind": {
+            "enum": [
+              "invoice",
+              "bill",
+              "manual"
+            ]
+          },
+          "direction": {
+            "enum": [
+              "ar",
+              "ap"
+            ]
+          },
+          "idempotency_key": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,96}$"
+          }
+        },
+        "description": "Itemized documents require items only; manual entries require a decimal amount. Tax fields are prohibited."
+      },
+      "DocumentDraftUpdate": {
+        "type": "object",
+        "required": [
+          "party_id",
+          "business_date",
+          "revision"
+        ],
+        "properties": {
+          "party_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "business_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "due_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "reference": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]{1,16}(\\.[0-9]{1,2})?$"
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "required": [
+                "description",
+                "quantity",
+                "unit_price"
+              ],
+              "properties": {
+                "description": {
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "quantity": {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,14}(\\.[0-9]{1,4})?$"
+                },
+                "unit_price": {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,14}(\\.[0-9]{1,4})?$"
+                },
+                "discount": {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,14}(\\.[0-9]{1,4})?$"
+                }
+              }
+            }
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
       }
     },
     "responses": {

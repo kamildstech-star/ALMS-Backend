@@ -10,6 +10,7 @@ use DateTimeImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use LogicException;
 
@@ -25,10 +26,47 @@ final class Ledger
         'supplier_advance' => 'Supplier advances',
     ];
 
-    /**
-     * @param  list<array{description:string,quantity:string,unit_price:string,discount?:string}>  $items
-     */
-    public function draft(Company $company, User $actor, int $partyId, string $direction, string $kind, string $date, string $due, ?string $amount = null, array $items = [], ?string $description = null): int
+    /** @param list<array{description:string,quantity:string,unit_price:string,discount?:string}> $items */
+    public function draft(Company $company, User $actor, int $partyId, string $direction, string $kind, string $date, string $due, ?string $amount = null, array $items = [], ?string $description = null, ?string $reference = null): int
+    {
+        [$total, $lines] = $this->prepareDocument($kind, $direction, $date, $due, $amount, $items);
+
+        return DB::transaction(function () use ($company, $actor, $partyId, $direction, $kind, $date, $due, $total, $lines, $description, $reference): int {
+            $c = $this->lockCompany($company, $actor, Access::DRAFT)->id;
+            $this->party($c, $partyId, $direction);
+            $id = $this->insert('obligations', $c, [
+                'party_id' => $partyId, 'direction' => $direction, 'kind' => $kind,
+                'business_date' => $date, 'due_date' => $due, 'amount' => $total,
+                'description' => $description, 'reference' => $reference, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $this->writeItems($c, $id, $lines);
+
+            return $id;
+        }, 3);
+    }
+
+    public function editDraft(Company $company, User $actor, int $id, int $expectedRevision, int $partyId, string $date, string $due, ?string $amount, array $items, ?string $description, ?string $reference): void
+    {
+        DB::transaction(function () use ($company, $actor, $id, $expectedRevision, $partyId, $date, $due, $amount, $items, $description, $reference): void {
+            $c = $this->lockCompany($company, $actor, Access::DRAFT)->id;
+            $doc = $this->row('obligations', $c, $id);
+            if ($doc->kind === 'opening') {
+                throw new LedgerConflict('Opening balances require their own workflow.');
+            }
+            $this->requireDraft($doc, $expectedRevision);
+            $this->party($c, $partyId, $doc->direction);
+            [$total, $lines] = $this->prepareDocument($doc->kind, $doc->direction, $date, $due, $amount, $items);
+            $this->scoped('obligations', $c)->where('id', $id)->update([
+                'party_id' => $partyId, 'business_date' => $date, 'due_date' => $due, 'amount' => $total,
+                'description' => $description, 'reference' => $reference, 'revision' => $doc->revision + 1,
+                'updated_at' => now(),
+            ]);
+            $this->scoped('obligation_items', $c)->where('obligation_id', $id)->delete();
+            $this->writeItems($c, $id, $lines);
+        }, 3);
+    }
+
+    private function prepareDocument(string $kind, string $direction, string $date, string $due, ?string $amount, array $items): array
     {
         $this->date($date);
         $this->date($due);
@@ -41,56 +79,53 @@ final class Ledger
         if (($lineDocument && ($items === [] || $amount !== null)) || (! $lineDocument && ($items !== [] || $amount === null))) {
             throw new InvalidArgumentException('Use itemized amounts for invoices and bills; use a single amount otherwise.');
         }
+        $lines = [];
+        $total = Money::ZERO;
+        foreach ($items as $item) {
+            $line = [
+                'description' => $item['description'], 'quantity' => $item['quantity'], 'unit_price' => $item['unit_price'],
+                'discount' => $item['discount'] ?? '0',
+                'amount' => Money::line($item['quantity'], $item['unit_price'], $item['discount'] ?? '0'),
+            ];
+            $lines[] = $line;
+            $total = bcadd($total, $line['amount'], 2);
+        }
 
-        return DB::transaction(function () use ($company, $actor, $partyId, $direction, $kind, $date, $due, $amount, $items, $description): int {
-            $c = $this->lockCompany($company, $actor, Access::DRAFT)->id;
-            $this->party($c, $partyId, $direction);
-            $lines = [];
-            $total = Money::ZERO;
-            foreach ($items as $item) {
-                $line = [
-                    'description' => $item['description'],
-                    'quantity' => $item['quantity'],
-                    'unit_price' => $item['unit_price'],
-                    'discount' => $item['discount'] ?? '0',
-                    'amount' => Money::line($item['quantity'], $item['unit_price'], $item['discount'] ?? '0'),
-                ];
-                $lines[] = $line;
-                $total = bcadd($total, $line['amount'], 2);
-            }
-            $total = Money::positive($amount ?? $total);
-            $id = $this->insert('obligations', $c, [
-                'party_id' => $partyId, 'direction' => $direction, 'kind' => $kind,
-                'business_date' => $date, 'due_date' => $due, 'amount' => $total,
-                'description' => $description, 'created_at' => now(), 'updated_at' => now(),
-            ]);
-            foreach ($lines as $line) {
-                $this->insert('obligation_items', $c, ['obligation_id' => $id] + $line);
-            }
-
-            return $id;
-        }, 3);
+        return [Money::positive($amount ?? $total), $lines];
     }
 
-    public function voidDraft(Company $company, User $actor, int $id): void
+    private function writeItems(int $company, int $id, array $lines): void
     {
-        DB::transaction(function () use ($company, $actor, $id): void {
+        foreach ($lines as $line) {
+            $this->insert('obligation_items', $company, ['obligation_id' => $id] + $line);
+        }
+    }
+
+    private function requireDraft(object $doc, ?int $expectedRevision): void
+    {
+        if ($doc->status !== 'draft') {
+            throw new LedgerConflict('Only drafts can be changed.');
+        }
+        if ($expectedRevision !== null && (int) $doc->revision !== $expectedRevision) {
+            throw new LedgerConflict('This draft changed. Reload it before continuing.');
+        }
+    }
+
+    public function voidDraft(Company $company, User $actor, int $id, ?int $expectedRevision = null): void
+    {
+        DB::transaction(function () use ($company, $actor, $id, $expectedRevision): void {
             $c = $this->lockCompany($company, $actor, Access::DRAFT)->id;
             $doc = $this->row('obligations', $c, $id);
-            if ($doc->status !== 'draft') {
-                throw new LedgerConflict('Only drafts can be voided.');
-            }
+            $this->requireDraft($doc, $expectedRevision);
             $this->scoped('obligations', $c)->where('id', $id)->update(['status' => 'void', 'updated_at' => now()]);
         }, 3);
     }
 
-    public function post(Company $company, User $actor, string $key, int $id): int
+    public function post(Company $company, User $actor, string $key, int $id, ?int $expectedRevision = null): int
     {
-        return $this->change($company, $actor, $key, 'post', [$id], function (int $c, int $a, object $settings) use ($id): int {
+        return $this->change($company, $actor, $key, 'post', $expectedRevision === null ? [$id] : [$id, $expectedRevision], function (int $c, int $a, object $settings) use ($id, $expectedRevision): int {
             $doc = $this->row('obligations', $c, $id);
-            if ($doc->status !== 'draft') {
-                throw new LedgerConflict('Only drafts can be posted.');
-            }
+            $this->requireDraft($doc, $expectedRevision);
             $this->party($c, $doc->party_id, $doc->direction);
             if ($doc->kind === 'opening' && $this->scoped('obligations', $c)->where('party_id', $doc->party_id)
                 ->where('direction', $doc->direction)->where('kind', 'opening')->where('status', 'posted')->exists()) {
@@ -108,10 +143,36 @@ final class Ledger
                 $this->line($this->control($c, $doc->direction), $ar, (string) $doc->amount, $doc->party_id),
                 $this->line($this->control($c, $offset), ! $ar, (string) $doc->amount, $doc->party_id),
             ], 'obligation', $id);
-            $this->scoped('obligations', $c)->where('id', $id)->update(['status' => 'posted', 'journal_entry_id' => $entry, 'updated_at' => now()]);
+            $snapshot = $doc->kind === 'opening' ? [] : $this->issueSnapshot($c, $settings, $doc);
+            $this->scoped('obligations', $c)->where('id', $id)->update(['status' => 'posted', 'journal_entry_id' => $entry, 'updated_at' => now()] + $snapshot);
 
             return $entry;
         });
+    }
+
+    /** Freeze the visual identity when issuing, including logo bytes rather than a mutable path. */
+    private function issueSnapshot(int $company, object $settings, object $doc): array
+    {
+        $party = $this->row('parties', $company, $doc->party_id);
+        $identity = [
+            'issuer' => ['name' => $settings->display_name, 'legal_name' => $settings->legal_name, 'address' => $settings->address, 'phone' => $settings->phone],
+            'party' => ['name' => $party->name, 'address' => $party->address, 'email' => $party->email, 'phone' => $party->phone],
+            'currency' => $settings->currency,
+        ];
+        $logo = null;
+        if ($settings->logo_path !== null) {
+            $bytes = Storage::disk('local')->get($settings->logo_path);
+            if (! is_string($bytes) || strlen($bytes) > 2097152) {
+                throw new LedgerConflict('The company logo is unavailable. Check company settings before posting.');
+            }
+            $image = getimagesizefromstring($bytes);
+            if (! $image || ! in_array($image['mime'], ['image/png', 'image/jpeg', 'image/webp'], true)) {
+                throw new LedgerConflict('The company logo is invalid.');
+            }
+            $logo = 'data:'.$image['mime'].';base64,'.base64_encode($bytes);
+        }
+
+        return ['issued_party_name' => $party->name, 'issued_identity' => json_encode($identity, JSON_THROW_ON_ERROR), 'issued_logo' => $logo];
     }
 
     public function openingCash(Company $company, User $actor, string $key, int $account, string $date, string $amount): int

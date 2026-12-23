@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\DirectoryController;
+use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\ReadinessController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Middleware\CompanyContext;
@@ -20,6 +21,21 @@ Route::middleware(['auth:web'])->group(function (): void {
                 Route::patch('/{record}/status', [DirectoryController::class, 'status'])->whereNumber('record')->name('status');
                 Route::get('/{record}/ledger', [DirectoryController::class, 'statement'])->whereNumber('record')->name('ledger');
                 Route::get('/{record}/ledger/export', [DirectoryController::class, 'export'])->whereNumber('record')->name('export');
+            });
+        }
+        foreach (['invoices', 'bills', 'obligations'] as $documents) {
+            Route::prefix($documents)->name('documents.'.$documents.'.')->group(function (): void {
+                Route::get('/', [DocumentController::class, 'index'])->name('index');
+                Route::post('/', [DocumentController::class, 'create'])->name('create');
+                Route::get('/{record}', [DocumentController::class, 'show'])->whereNumber('record')->name('show');
+                Route::patch('/{record}', [DocumentController::class, 'update'])->whereNumber('record')->name('update');
+                Route::post('/{record}/void', [DocumentController::class, 'void'])->whereNumber('record')->name('void');
+                Route::post('/{record}/post', [DocumentController::class, 'post'])->whereNumber('record')->name('post');
+                Route::post('/{record}/credit', [DocumentController::class, 'credit'])->whereNumber('record')->name('credit');
+                Route::post('/{record}/reverse', [DocumentController::class, 'reverse'])->whereNumber('record')->name('reverse');
+                Route::post('/{record}/credits/{credit}/reverse', [DocumentController::class, 'reverseCredit'])->whereNumber(['record', 'credit'])->name('reverseCredit');
+                Route::get('/{record}/pdf', [DocumentController::class, 'paper'])->whereNumber('record')->name('pdf');
+                Route::get('/{record}/print', [DocumentController::class, 'paper'])->whereNumber('record')->name('print');
             });
         }
         Route::get('/me', [WorkspaceController::class, 'me']);

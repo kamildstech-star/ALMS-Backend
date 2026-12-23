@@ -9,6 +9,8 @@ use LogicException;
 /** Canonical read model for invoices, bills, manual entries and openings. */
 final class Obligation extends Model
 {
+    protected $hidden = ['issued_logo', 'issued_identity'];
+
     protected static function booted(): void
     {
         self::saving(static fn () => throw new LogicException('Use the ledger obligation service.'));

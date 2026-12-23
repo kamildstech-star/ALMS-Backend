@@ -27,6 +27,18 @@ function check(bool $condition, string $message): void
 }
 
 $ledger = new Ledger;
+if (($argv[1] ?? '') === 'number-worker') {
+    [, , $companyId, $ownerId, $document, $ready] = $argv;
+    $company = Company::query()->findOrFail((int) $companyId);
+    $owner = User::query()->findOrFail((int) $ownerId);
+    DB::connection()->beforeExecuting(static function (string $sql) use ($ready): void {
+        if (str_contains(strtolower($sql), 'from '.chr(96).'companies'.chr(96)) && str_contains(strtolower($sql), 'for update')) {
+            touch($ready);
+        }
+    });
+    $ledger->post($company, $owner, 'number-worker-post', (int) $document, 1);
+    exit(0);
+}
 if (($argv[1] ?? '') === 'worker') {
     [, , $companyId, $ownerId, $payment, $obligation, $ready] = $argv;
     $company = Company::query()->findOrFail((int) $companyId);
@@ -110,5 +122,45 @@ try {
     }
     if (is_file($tmp)) {
         unlink($tmp);
+    }
+}
+
+$first = $ledger->draft($company, $owner, $party, 'ar', 'invoice', '2026-12-26', '2026-12-31', items: [
+    ['description' => 'Numbering fixture A', 'quantity' => '1', 'unit_price' => '10'],
+]);
+$second = $ledger->draft($company, $owner, $party, 'ar', 'invoice', '2026-12-26', '2026-12-31', items: [
+    ['description' => 'Numbering fixture B', 'quantity' => '1', 'unit_price' => '20'],
+]);
+$ready = sys_get_temp_dir().'/alms-number-'.Str::random(16);
+$numberWorker = new Process([PHP_BINARY, __FILE__, 'number-worker', (string) $c, (string) $owner->id, (string) $second, $ready], timeout: 25);
+try {
+    $firstEntry = DB::transaction(function () use ($c, $ledger, $company, $owner, $first, $numberWorker, $ready): int {
+        DB::table('companies')->where('id', $c)->lockForUpdate()->first();
+        $numberWorker->start();
+        $deadline = microtime(true) + 12;
+        while (! is_file($ready) && $numberWorker->isRunning() && microtime(true) < $deadline) {
+            clearstatcache(true, $ready);
+            usleep(10000);
+        }
+        check(is_file($ready), 'Second invoice did not reach company lock.');
+        usleep(150000);
+        check($numberWorker->isRunning(), 'Second invoice bypassed the company lock.');
+
+        return $ledger->post($company, $owner, 'number-parent-post', $first, 1);
+    });
+    check($numberWorker->wait() === 0, $numberWorker->getErrorOutput());
+    $secondEntry = (int) DB::table('obligations')->where('id', $second)->value('journal_entry_id');
+    $a = DB::table('journal_entries')->where('id', $firstEntry)->first();
+    $b = DB::table('journal_entries')->where('id', $secondEntry)->first();
+    check($a->number !== $b->number && $b->sequence === $a->sequence + 1, 'Concurrent issue numbers are not unique and sequential.');
+    check($ledger->post($company, $owner, 'number-parent-post', $first, 1) === $firstEntry, 'Numbering replay failed.');
+    check($ledger->post($company, $owner, 'number-worker-post', $second, 1) === $secondEntry, 'Worker numbering replay failed.');
+    echo 'MySQL 8.4: concurrent invoice numbering and posting replay passed.\\n';
+} finally {
+    if ($numberWorker->isRunning()) {
+        $numberWorker->stop();
+    }
+    if (is_file($ready)) {
+        unlink($ready);
     }
 }
