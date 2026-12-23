@@ -26,7 +26,7 @@ Frontend commit: [a666e02](https://github.com/kamildstech-star/ALMS-Frontend/com
 
 ## Phase 6 — document workflow and issued paper
 Canonical sales invoices, supplier bills, standalone AR/AP obligations, draft revisions and voiding, search/status/due filters, idempotent posting, credit notes and dated linked reversals (including credit reversal). Server calculates rounded line totals from decimal strings; tax remains disabled pending configuration. Issued document identity and logo bytes are retained at posting. Dompdf renders A4 with a dated effective settlement section; browser print uses the same template; both use company-scoped authorization. Aggregate brought-forward history is viewable but a replacement workflow for opening balances is still deferred. Receipt/payment forms are Phase 7; the invoice settlement section already reads effective ledger allocations and credits.
-Frontend commit [ec759f4](https://github.com/kamildstech-star/ALMS-Frontend/commit/ec759f4389cee584942fc615c4cc638458e7b624). Local rendering checks include a one-page A4 invoice with preserved logo and prior identity and a 65-line multi-page A4 document. The paired MySQL/browser run will verify the exact frontend/backend combination.
+Frontend commit [b21c269](https://github.com/kamildstech-star/ALMS-Frontend/commit/b21c269b01b79584ce6af8ae48222209efea58be). Local rendering checks include a one-page A4 invoice with preserved logo and prior identity and a 65-line multi-page A4 document. The paired MySQL/browser run will verify the exact frontend/backend combination.
 
 ## Resume
 After verifying Phase 6, continue Phase 7 receipt/payment forms, advance allocation/refunds and vouchers. No deployment, statutory numbering or tax compliance claim.
