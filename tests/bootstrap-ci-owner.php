@@ -24,8 +24,15 @@ DB::transaction(function (): void {
         'password' => getenv('ALMS_BROWSER_OWNER_PASSWORD'),
     ]);
     $company->users()->attach($owner);
-    Access::inCompany($company, function () use ($owner): void {
+    $reportOwner = User::create([
+        'name' => 'CI Reports Owner',
+        'email' => 'ci-report-owner@example.test',
+        'password' => getenv('ALMS_BROWSER_OWNER_PASSWORD'),
+    ]);
+    $company->users()->attach($reportOwner);
+    Access::inCompany($company, function () use ($owner, $reportOwner): void {
         Access::seedRoles();
         $owner->assignRole('owner');
+        $reportOwner->assignRole('owner');
     });
 });
