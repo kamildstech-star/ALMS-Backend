@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Ledger\LedgerConflict;
 use App\Http\Middleware\RequestContext;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -41,6 +42,9 @@ return Application::configure(basePath: dirname(__DIR__))
                 429 => ['rate_limited', 'Too many requests. Try again later.'],
                 default => ['request_failed', 'The request could not be completed.'],
             };
+            if ($status === 409 && $error instanceof LedgerConflict) {
+                $message = $error->getMessage();
+            }
             $id = $request->attributes->get('request_id') ?? (string) Str::uuid();
             $headers = $response->headers->all();
             unset($headers['content-type'], $headers['content-length']);

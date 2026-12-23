@@ -286,6 +286,36 @@
               "minimum": 1,
               "maximum": 100
             }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 180
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "active",
+                "archived",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "customer",
+                "supplier",
+                "both"
+              ]
+            }
           }
         ]
       },
@@ -317,6 +347,16 @@
           },
           "422": {
             "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -329,7 +369,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Party"
+                "$ref": "#/components/schemas/PartyCreate"
               }
             }
           }
@@ -371,6 +411,22 @@
             "name": "id",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "invoice_page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "payment_page",
+            "in": "query",
             "schema": {
               "type": "integer",
               "minimum": 1
@@ -433,7 +489,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Update directory fields only; opening entries cannot be edited. Removing a role requires posting authority and a settled direction."
       }
     },
     "/accounts": {
@@ -483,6 +540,35 @@
               "minimum": 1,
               "maximum": 100
             }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 180
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "active",
+                "archived",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "cash",
+                "bank"
+              ]
+            }
           }
         ]
       },
@@ -514,6 +600,16 @@
           },
           "422": {
             "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -526,7 +622,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Account"
+                "$ref": "#/components/schemas/AccountCreate"
               }
             }
           }
@@ -630,7 +726,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Update directory fields only; opening entries cannot be edited. Removing a role requires posting authority and a settled direction."
       }
     },
     "/invoices": {
@@ -2400,14 +2497,14 @@
     "/parties/{id}/ledger": {
       "get": {
         "operationId": "getParties{Id}Ledger",
-        "x-phase": 8,
+        "x-phase": 5,
         "responses": {
           "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page"
+                  "$ref": "#/components/schemas/DirectoryStatement"
                 }
               }
             }
@@ -2453,21 +2550,30 @@
               "minimum": 1,
               "maximum": 100
             }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           }
-        ]
+        ],
+        "description": "Chronological journal rows through the selected date with separate running balance buckets. Phase 8 extends the date-window and PDF/Excel reporting."
       }
     },
     "/accounts/{id}/ledger": {
       "get": {
         "operationId": "getAccounts{Id}Ledger",
-        "x-phase": 8,
+        "x-phase": 5,
         "responses": {
           "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page"
+                  "$ref": "#/components/schemas/DirectoryStatement"
                 }
               }
             }
@@ -2513,8 +2619,17 @@
               "minimum": 1,
               "maximum": 100
             }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           }
-        ]
+        ],
+        "description": "Chronological journal rows through the selected date with separate running balance buckets. Phase 8 extends the date-window and PDF/Excel reporting."
       }
     },
     "/dashboard": {
@@ -3221,6 +3336,246 @@
           }
         ]
       }
+    },
+    "/parties/{id}/status": {
+      "patch": {
+        "operationId": "patchPartiesStatus",
+        "x-phase": 5,
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "archived"
+                ],
+                "properties": {
+                  "archived": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "Archive or restore with posting permission; nonzero balances/advances, future items and relevant drafts block archive."
+      }
+    },
+    "/parties/{id}/ledger/export": {
+      "get": {
+        "operationId": "exportPartiesLedger",
+        "x-phase": 5,
+        "responses": {
+          "200": {
+            "description": "CSV download",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "description": "Authorized complete CSV as of cutoff, using the same journal calculation."
+      }
+    },
+    "/accounts/{id}/status": {
+      "patch": {
+        "operationId": "patchAccountsStatus",
+        "x-phase": 5,
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "archived"
+                ],
+                "properties": {
+                  "archived": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "Archive or restore with posting permission; nonzero balances/advances, future items and relevant drafts block archive."
+      }
+    },
+    "/accounts/{id}/ledger/export": {
+      "get": {
+        "operationId": "exportAccountsLedger",
+        "x-phase": 5,
+        "responses": {
+          "200": {
+            "description": "CSV download",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "description": "Authorized complete CSV as of cutoff, using the same journal calculation."
+      }
     }
   },
   "components": {
@@ -3374,31 +3729,54 @@
         "type": "object",
         "required": [
           "name",
-          "role"
+          "customer",
+          "supplier",
+          "due_terms_days"
         ],
         "properties": {
           "name": {
-            "type": "string"
-          },
-          "role": {
-            "enum": [
-              "customer",
-              "supplier",
-              "both"
-            ]
-          },
-          "opening_amount": {
-            "$ref": "#/components/schemas/Money"
-          },
-          "opening_date": {
             "type": "string",
-            "format": "date"
+            "maxLength": 180
           },
-          "opening_direction": {
-            "enum": [
-              "AR",
-              "AP"
-            ]
+          "customer": {
+            "type": "boolean"
+          },
+          "supplier": {
+            "type": "boolean"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email",
+            "maxLength": 254
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 40
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1200
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 4000
+          },
+          "due_terms_days": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 365
           }
         }
       },
@@ -3406,11 +3784,17 @@
         "type": "object",
         "required": [
           "name",
+          "code",
           "kind"
         ],
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 180
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 40
           },
           "kind": {
             "enum": [
@@ -3418,12 +3802,12 @@
               "bank"
             ]
           },
-          "opening_amount": {
-            "$ref": "#/components/schemas/Money"
-          },
-          "opening_date": {
-            "type": "string",
-            "format": "date"
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 4000
           }
         }
       },
@@ -3599,6 +3983,222 @@
             "minimum": 1
           }
         }
+      },
+      "PartyCreate": {
+        "type": "object",
+        "required": [
+          "name",
+          "customer",
+          "supplier",
+          "due_terms_days",
+          "idempotency_key"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 180
+          },
+          "customer": {
+            "type": "boolean"
+          },
+          "supplier": {
+            "type": "boolean"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email",
+            "maxLength": 254
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 40
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1200
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 4000
+          },
+          "due_terms_days": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 365
+          },
+          "idempotency_key": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,96}$"
+          },
+          "opening_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "opening_ar": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]{1,16}(\\.[0-9]{1,2})?$"
+          },
+          "opening_ap": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]{1,16}(\\.[0-9]{1,2})?$"
+          }
+        },
+        "description": "Optional nonzero opening amounts require one effective date and posting permission. Matching replay returns 200; changed input under a key returns 409."
+      },
+      "AccountCreate": {
+        "type": "object",
+        "required": [
+          "name",
+          "code",
+          "kind",
+          "idempotency_key"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 180
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "kind": {
+            "enum": [
+              "cash",
+              "bank"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 4000
+          },
+          "idempotency_key": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,96}$"
+          },
+          "opening_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "opening_cash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]{1,16}(\\.[0-9]{1,2})?$"
+          }
+        },
+        "description": "Optional nonzero opening amounts require one effective date and posting permission. Matching replay returns 200; changed input under a key returns 409."
+      },
+      "DirectoryStatement": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Page"
+          },
+          {
+            "type": "object",
+            "required": [
+              "as_of",
+              "balances"
+            ],
+            "properties": {
+              "as_of": {
+                "type": "string",
+                "format": "date"
+              },
+              "balances": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^-?\\d+\\.\\d{2}$"
+                }
+              },
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "date",
+                    "sequence",
+                    "number",
+                    "operation",
+                    "bucket",
+                    "debit",
+                    "credit",
+                    "running"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "date": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "sequence": {
+                      "type": "integer"
+                    },
+                    "number": {
+                      "type": "string"
+                    },
+                    "operation": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "bucket": {
+                      "enum": [
+                        "ar",
+                        "ap",
+                        "customer_advance",
+                        "supplier_advance",
+                        "cash"
+                      ]
+                    },
+                    "debit": {
+                      "type": "string",
+                      "pattern": "^-?\\d+\\.\\d{2}$"
+                    },
+                    "credit": {
+                      "type": "string",
+                      "pattern": "^-?\\d+\\.\\d{2}$"
+                    },
+                    "running": {
+                      "type": "string",
+                      "pattern": "^-?\\d+\\.\\d{2}$"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     },
     "responses": {

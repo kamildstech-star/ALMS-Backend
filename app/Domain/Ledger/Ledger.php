@@ -345,7 +345,8 @@ final class Ledger
         }, 3);
     }
 
-    private function lockCompany(Company $company, User $actor, string $permission): object
+    /** Acquire the shared ledger lock inside a transaction before any consistent reads. */
+    public function lockCompany(Company $company, User $actor, string $permission): object
     {
         // The company is the first lock in every ledger transaction. Serialize
         // posting, allocation, reversal and numbering within one company.
