@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: kamildstech-star/ALMS-Frontend
-          ref: 97418b9bad0678726b70662307bd12b71fd6412f
+          ref: a666e02b5bb00990682dfa0da253b76ce2eb6eed
           path: frontend
       - name: Assemble Compose workspace
         run: |
