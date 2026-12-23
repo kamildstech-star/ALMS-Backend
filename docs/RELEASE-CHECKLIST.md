@@ -25,3 +25,9 @@
 - [ ] Owner completed walkthrough, accepted outputs and approved real deployment and public access.
 
 The CI staging environment is disposable, uses fictional records and a self-signed test certificate. It is **not** a publicly available staging URL or a deployed production instance.
+
+## Disposable CI evidence (2026-12-23)
+- [x] [Paired source CI](https://github.com/kamildstech-star/ALMS-Backend/actions/runs/51402986521): exact tested build, 12 migrations, 41 MySQL tests, 1221 assertions, six browser integration workflows, concurrency and encrypted restore.
+- [x] [Private HTTPS staging CI](https://github.com/kamildstech-star/ALMS-Backend/actions/runs/51402986652): two actual browser workflows, gate/CSRF/secure session, deep links, exact balances, bilingual document output, PDF and XLSX, Viewer denial, restart with private logo and language persistence, scheduler/prune.
+- [x] User manual, ERD, API specification, local setup, deployment and rollback documentation retained in the repo.
+- [ ] Real host, trusted certificate, DNS, approved reviewer access, offsite storage, monitoring, measured recovery targets, capacity and legal/license checks. No live deployment performed.

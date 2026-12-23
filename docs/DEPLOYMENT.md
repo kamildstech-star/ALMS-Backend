@@ -92,3 +92,9 @@ Retain previous paired Git SHAs/image tags and environment, an encrypted pre-rel
 
 ### HTTPS deep-link regression
 The first staging checks caught Nginx's internal port redirect: generated Nuxt route directories caused an absolute redirect from the external HTTPS URL to the plain gateway port 8080. The production gateway disables absolute redirects and serves the pre-rendered route index or SPA fallback without appending a directory slash. CI explicitly checks that /sign-in and /reports return HTTP 200 at the HTTPS edge without a redirect, then runs the actual browser workflow with real MySQL. An independent HTTPS API smoke test is retained in backend/tests/staging-api.spec.ts for transport diagnosis. Real-host certificate trust, DNS and browser walkthrough remain separate release gates.
+
+## Verified paired release (2026-12-23)
+- Backend implementation: `009b0f815489b1d9652147bd23ea7385bd983f31`; frontend: `e38546668d8f03ee4be14a281f0ba753868eba6a`. Later documentation-only commits do not modify the tested implementation.
+- [Private HTTPS staging run](https://github.com/kamildstech-star/ALMS-Backend/actions/runs/51402986652): both Chromium workflows passed, including secure login, protected HTML/PDF/XLSX on HTTPS, persistent database and private logo after restart, scheduler registration and direct prune check. No production secrets, external binding or domain.
+- [Full MySQL integration run](https://github.com/kamildstech-star/ALMS-Backend/actions/runs/51402986521): 41 tests/1221 assertions, six browser integration tests, exact ledger/overlap, encrypted backup and restore. Frontend build and audit, Composer audit pass; Python audit passes with one documented moderate exception.
+- Real-host staging with trusted SSL, approved access, offsite backup and operations checks must precede approval of a live deployment.
