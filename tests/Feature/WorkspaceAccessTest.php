@@ -125,6 +125,16 @@ final class WorkspaceAccessTest extends TestCase
         $this->postJson('/api/v1/settings/logo', ['logo' => $file])->assertForbidden();
     }
 
+    public function test_language_header_localizes_validation_without_changing_english_default(): void
+    {
+        $this->withHeader('X-ALMS-Language', 'ur')
+            ->postJson('/login', ['email' => '', 'password' => ''])
+            ->assertUnprocessable()->assertJsonPath('errors.email.0', 'ای میل درج کرنا ضروری ہے۔');
+        $this->withHeader('X-ALMS-Language', 'en')
+            ->postJson('/login', ['email' => '', 'password' => ''])
+            ->assertUnprocessable()->assertJsonPath('errors.email.0', 'The email field is required.');
+    }
+
     private function workspace(string $role): array
     {
         $company = Company::create(['display_name' => 'Fixture '.Str::uuid()]);

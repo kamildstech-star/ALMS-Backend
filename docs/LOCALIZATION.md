@@ -1,0 +1,9 @@
+# English / اردو interface
+
+The language selector in the workspace header, sign-in and reset screens changes the UI without navigating away or losing input. English is the default. Language choice is stored in a non-sensitive one-year preference cookie; the SPA applies the matching HTML language and direction and Nuxt UI locale. The Urdu interface mirrors the sidebar, navigation drawer, table alignment and search. Search accepts Urdu and English section names. The locally bundled Noto Sans Arabic font is used for Urdu text.
+
+The translation catalogue covers navigation and screens for sign-in/reset, dashboard, parties, receivables/payables, invoices, supplier bills, payment vouchers, ledgers, reports, users and settings; common errors, confirmations, statuses, options and report headings use translated display labels. English is the fallback for unrecognized messages. Native Laravel validation accepts an explicit X-ALMS-Language header (ur or en); the default remains English. API enum values, routes, role names, idempotency keys and stored data are never translated. Date/amount inputs and Western digits remain unchanged, and the financial engine stays exact PKR DECIMAL.
+
+Financial reports in the app display localized headings and filters. PDF, print, Excel and CSV issued/exported documents retain their existing English format and unchanged data; Urdu typesetting of formal documents is a separate feature. Do not machine-translate customer names, user notes, references or legal invoice text. Existing issued documents retain their recorded identity.
+
+Verify by selecting Urdu before signing in, entering the workspace, reviewing the right-hand sidebar, navigating all modules, checking an authenticated report, refreshing, opening mobile navigation on the right, and switching back to English. Automated frontend and paired MySQL tests exercise the switch, persisted preference, localized validation, and English fallback.

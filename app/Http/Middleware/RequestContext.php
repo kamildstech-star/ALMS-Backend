@@ -15,6 +15,8 @@ class RequestContext
         $id = (string) Str::uuid();
         $request->attributes->set('request_id', $id);
         Log::withContext(['request_id' => $id]);
+        $previousLocale = app()->getLocale();
+        app()->setLocale($request->header('X-ALMS-Language') === 'ur' ? 'ur' : 'en');
 
         try {
             $response = $next($request);
@@ -29,6 +31,7 @@ class RequestContext
 
             return $response;
         } finally {
+            app()->setLocale($previousLocale);
             Log::withoutContext(['request_id']);
         }
     }

@@ -43,3 +43,6 @@ Security controls and restore runbook: docs/SECURITY-AND-RECOVERY.md. Patched ta
 
 ## Resume
 Phase 10 implemented and verified in disposable CI. Phase 11 is deployment preparation and handover. No production deployment or real records.
+
+## Optional enhancement before Phase 11 — Urdu interface
+English/Urdu header toggle, persistent non-sensitive preference, RTL shell and mobile navigation, self-hostable Urdu font, localized application strings, UI filter labels and Laravel validation. Financial data, canonical API values and issued/exported-document formats are unaffected. See docs/LOCALIZATION.md. Verification in progress; no hosting change.
