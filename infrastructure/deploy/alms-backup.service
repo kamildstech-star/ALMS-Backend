@@ -1,0 +1,15 @@
+[Unit]
+Description=ALMS encrypted database and private assets backup
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/alms/current
+Environment=COMPOSE_FILE=/opt/alms/current/compose.production.yaml
+Environment=ALMS_BACKUP_PROJECT=alms-production
+Environment=ALMS_BACKUP_DIR=/var/backups/alms
+Environment=ALMS_BACKUP_KEY_FILE=/etc/alms/backup-passphrase
+Environment=ALMS_BACKUP_RETENTION_DAYS=30
+UMask=0077
+ExecStart=/bin/bash /opt/alms/current/backend/infrastructure/backup/alms-backup.sh backup

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use PDOException;
@@ -15,6 +16,14 @@ class ReadinessController
     {
         try {
             $ready = Schema::hasTable('migrations') && Schema::hasTable('sessions');
+            if ($ready) {
+                $expected = array_map(
+                    fn (string $path): string => pathinfo($path, PATHINFO_FILENAME),
+                    glob(database_path('migrations/*.php')) ?: [],
+                );
+                $applied = DB::table('migrations')->pluck('migration')->all();
+                $ready = $expected !== [] && array_diff($expected, $applied) === [];
+            }
         } catch (QueryException|PDOException) {
             Log::warning('Readiness check could not reach database');
             $ready = false;

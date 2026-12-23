@@ -1,0 +1,120 @@
+# Assembled from the pinned ALMS backend + frontend checkouts. Private HTTPS by default.
+name: alms-production
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+x-app-env: &app-env
+  APP_NAME: ALMS
+  APP_ENV: production
+  APP_DEBUG: "false"
+  APP_KEY: ${APP_KEY:?Set an independently generated app key}
+  APP_URL: ${ALMS_PUBLIC_URL:?Set the canonical HTTPS origin}
+  DB_CONNECTION: mysql
+  DB_HOST: database
+  DB_PORT: 3306
+  DB_DATABASE: ${DB_DATABASE:-alms}
+  DB_USERNAME: ${DB_USERNAME:-alms}
+  DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+  SESSION_DRIVER: database
+  SESSION_COOKIE: alms_session
+  SESSION_SECURE_COOKIE: "true"
+  SESSION_HTTP_ONLY: "true"
+  SESSION_SAME_SITE: lax
+  SESSION_LIFETIME: ${SESSION_LIFETIME:-120}
+  SANCTUM_STATEFUL_DOMAINS: ${ALMS_STATEFUL_HOST:?Set the exact host and nondefault port}
+  CACHE_STORE: database
+  QUEUE_CONNECTION: database
+  LOG_CHANNEL: stderr
+  LOG_LEVEL: info
+  ALMS_PASSWORD_RESET: ${ALMS_PASSWORD_RESET:-false}
+  MAIL_MAILER: ${MAIL_MAILER:-log}
+  MAIL_HOST: ${MAIL_HOST:-}
+  MAIL_PORT: ${MAIL_PORT:-587}
+  MAIL_USERNAME: ${MAIL_USERNAME:-}
+  MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+  MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
+services:
+  database:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-alms}
+      MYSQL_USER: ${DB_USERNAME:-alms}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
+      TZ: UTC
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=tcp -h 127.0.0.1 -u "$$MYSQL_USER" "$$MYSQL_DATABASE" -e "SELECT 1" >/dev/null 2>&1']
+      interval: 5s
+      timeout: 4s
+      retries: 24
+      start_period: 15s
+    logging: *logging
+  backend:
+    image: alms-backend:${ALMS_RELEASE_TAG:?Set immutable release tag}
+    build:
+      context: .
+      dockerfile: infrastructure/backend.Dockerfile
+    restart: unless-stopped
+    environment: *app-env
+    volumes:
+      - private_files:/srv/backend/storage/app/private
+    depends_on:
+      database:
+        condition: service_healthy
+    networks: [app, database]
+    logging: *logging
+  scheduler:
+    image: alms-backend:${ALMS_RELEASE_TAG:?Set immutable release tag}
+    restart: unless-stopped
+    command: ["php", "artisan", "schedule:work", "--no-interaction"]
+    environment: *app-env
+    volumes:
+      - private_files:/srv/backend/storage/app/private
+    depends_on:
+      database:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    networks: [database]
+    logging: *logging
+  gateway:
+    image: alms-gateway:${ALMS_RELEASE_TAG:?Set immutable release tag}
+    build:
+      context: .
+      dockerfile: infrastructure/gateway-production.Dockerfile
+    restart: unless-stopped
+    depends_on: [backend]
+    networks: [app, edge]
+    logging: *logging
+  edge:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    environment:
+      ALMS_HOST: ${ALMS_HOST:?Set canonical DNS hostname}
+      NGINX_ENVSUBST_FILTER: "^ALMS_"
+    volumes:
+      - ./infrastructure/deploy/edge-https.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${ALMS_TLS_DIR:?Set directory containing fullchain.pem and privkey.pem}:/etc/alms/tls:ro
+      - ${ALMS_AUTH_FILE:?Set private preview htpasswd file}:/etc/alms/htpasswd:ro
+    ports:
+      - "${ALMS_LISTEN_IP:-127.0.0.1}:${ALMS_HTTPS_PORT:-8443}:443"
+    depends_on: [gateway]
+    networks: [edge, ingress]
+    logging: *logging
+networks:
+  database:
+    internal: true
+  app:
+    internal: true
+  edge:
+    internal: true
+  ingress:
+volumes:
+  mysql_data:
+  private_files:

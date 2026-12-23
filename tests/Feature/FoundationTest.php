@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
@@ -21,6 +22,18 @@ class FoundationTest extends TestCase
         $response = $this->getJson('/api/v1/health');
         $response->assertStatus(503)->assertJsonPath('code', 'service_unavailable');
         $this->assertSame($response->headers->get('X-Request-ID'), $response->json('request_id'));
+    }
+
+    public function test_health_rejects_an_unapplied_release_migration(): void
+    {
+        DB::beginTransaction();
+        try {
+            DB::table('migrations')->where('migration', '2026_12_23_000006_add_document_language')->delete();
+            $this->getJson('/api/v1/health')->assertStatus(503)->assertJsonPath('code', 'service_unavailable');
+        } finally {
+            DB::rollBack();
+        }
+        $this->getJson('/api/v1/health')->assertOk();
     }
 
     public function test_missing_api_route_has_a_correlated_json_error(): void

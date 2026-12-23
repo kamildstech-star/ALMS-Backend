@@ -1,0 +1,94 @@
+name: ALMS private HTTPS staging smoke
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: backend
+      - uses: actions/checkout@v4
+        with:
+          repository: kamildstech-star/ALMS-Frontend
+          ref: e38546668d8f03ee4be14a281f0ba753868eba6a
+          path: frontend
+      - name: Assemble release workspace
+        run: |
+          bash backend/infrastructure/deploy/assemble.sh
+          cp backend/tests/staging-smoke.spec.ts frontend/tests/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install staging browser
+        working-directory: frontend
+        run: |
+          npm ci
+          npm exec playwright install --with-deps chromium
+      - name: Build, migrate, and exercise a private HTTPS production-shaped staging stack
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          tls="$RUNNER_TEMP/alms-stage-tls"
+          mkdir "$tls"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' -keyout "$tls/privkey.pem" -out "$tls/fullchain.pem" >/dev/null 2>&1
+          edge_password=$(openssl rand -hex 24)
+          owner_password=$(openssl rand -hex 24)
+          echo "::add-mask::$edge_password"
+          echo "::add-mask::$owner_password"
+          printf 'review:%s\n' "$(openssl passwd -apr1 "$edge_password")" > "$tls/htpasswd"
+          chmod 644 "$tls/htpasswd"
+          cat > .env <<EOF
+          ALMS_RELEASE_TAG=stage-${GITHUB_SHA:0:12}
+          ALMS_HOST=localhost
+          ALMS_PUBLIC_URL=https://localhost:18443
+          ALMS_STATEFUL_HOST=localhost:18443
+          ALMS_LISTEN_IP=127.0.0.1
+          ALMS_HTTPS_PORT=18443
+          ALMS_TLS_DIR=$tls
+          ALMS_AUTH_FILE=$tls/htpasswd
+          APP_KEY=base64:$(openssl rand -base64 32)
+          DB_DATABASE=alms
+          DB_USERNAME=alms
+          DB_PASSWORD=$(openssl rand -hex 24)
+          MYSQL_ROOT_PASSWORD=$(openssl rand -hex 24)
+          ALMS_PASSWORD_RESET=false
+          MAIL_MAILER=log
+          EOF
+          stack=(docker compose -f compose.production.yaml -p alms-staging-ci)
+          "${stack[@]}" config --quiet
+          "${stack[@]}" build backend gateway
+          "${stack[@]}" up -d --wait database
+          "${stack[@]}" run --rm --no-deps -T backend php artisan migrate --force
+          "${stack[@]}" up -d --wait backend gateway edge scheduler
+          "${stack[@]}" exec -T gateway nginx -t
+          "${stack[@]}" exec -T edge nginx -t
+          "${stack[@]}" exec -T backend php artisan migrate:status --no-ansi | tee "$RUNNER_TEMP/alms-stage-migrations"
+          if grep -q 'Pending' "$RUNNER_TEMP/alms-stage-migrations"; then exit 1; fi
+          # Only the edge may have an exposed port. MySQL/FPM/plain gateway remain private.
+          for service in database backend scheduler gateway; do
+            cid=$("${stack[@]}" ps -q "$service")
+            test "$(docker inspect "$cid" --format '{{json .HostConfig.PortBindings}}' | jq -r 'length')" = "0"
+          done
+          curl -kfsS --retry 12 --retry-all-errors --retry-delay 2 --user "review:$edge_password" https://localhost:18443/api/v1/health | grep '"status":"ready"'
+          "${stack[@]}" exec -T -e APP_ENV=testing -e ALMS_BROWSER_OWNER_PASSWORD="$owner_password" backend php tests/bootstrap-ci-owner.php
+          export ALMS_STAGING_URL=https://localhost:18443 ALMS_EDGE_PASSWORD="$edge_password" ALMS_BROWSER_OWNER_PASSWORD="$owner_password"
+          (cd frontend && npm run test:browser -- --workers=1 tests/staging-smoke.spec.ts)
+          # Restart source services, including MySQL. Verify private volume and exact due persist.
+          "${stack[@]}" restart database backend gateway scheduler edge
+          curl -kfsS --retry 15 --retry-all-errors --retry-delay 2 --user "review:$edge_password" https://localhost:18443/api/v1/health | grep '"status":"ready"'
+          (cd frontend && ALMS_STAGING_RECHECK=1 npm run test:browser -- --workers=1 tests/staging-smoke.spec.ts)
+          "${stack[@]}" exec -T scheduler php artisan schedule:list
+          "${stack[@]}" exec -T -e APP_ENV=testing -e ALMS_STAGE_DISPOSABLE=1 scheduler php tests/staging-prune-fixture.php expire
+          "${stack[@]}" exec -T scheduler php artisan alms:exports:prune
+          "${stack[@]}" exec -T -e APP_ENV=testing -e ALMS_STAGE_DISPOSABLE=1 scheduler php tests/staging-prune-fixture.php verify
+      - name: Destroy only disposable staging
+        if: ${{ always() && hashFiles('.env') != '' }}
+        run: |
+          docker compose -f compose.production.yaml -p alms-staging-ci down -v || true
+          rm -rf "$RUNNER_TEMP/alms-stage-tls" .env

@@ -1,6 +1,6 @@
 # ALMS | Accounts & Ledger Management System
 
-Nuxt SPA and Laravel API, served on one origin. The local foundation is not a finished accounting system. See [status](docs/PROGRESS.md), [design](docs/SRS.md), [ERD](docs/ERD.md), [API contract](docs/openapi.json) and [backlog](docs/BACKLOG.md).
+Nuxt SPA and Laravel API, served on one origin. The MVP provides parties, dated ledger posting, invoicing, vouchers, dashboard and protected reports, bilingual UI and document output; production deployment requires owner approval. See [status](docs/PROGRESS.md), [design](docs/SRS.md), [ERD](docs/ERD.md), [API contract](docs/openapi.json) and [backlog](docs/BACKLOG.md).
 
 ## Local setup
 Requirements: Docker Engine/Desktop with Compose v2. Run from this directory in Bash (Git Bash or WSL works on Windows).
@@ -32,18 +32,14 @@ npm run format:check
 npm run typecheck
 npm run build
 ```
-The workflow provisions disposable infrastructure and verifies the gateway and MySQL migration. Future phases add login, accounting transactions, fixtures, concurrency checks and deployment runbooks.
+The workflows verify MySQL migrations, accounting and permission tests, Chromium integrations, concurrency, encrypted restore, bilingual interface and document output, and a production-shaped private HTTPS staging check. See [Security and recovery](docs/SECURITY-AND-RECOVERY.md).
 
 ### Starting from the two GitHub repositories
 ```sh
 mkdir alms && cd alms
 git clone https://github.com/kamildstech-star/ALMS-Backend.git backend
 git clone https://github.com/kamildstech-star/ALMS-Frontend.git frontend
-mkdir infrastructure
-cp backend/infrastructure/{backend.Dockerfile,gateway.Dockerfile,nginx.conf} infrastructure/
-cp backend/compose.yaml .
-cp backend/infrastructure/compose.env.example .env.example
-cp backend/infrastructure/dockerignore .dockerignore
+bash backend/infrastructure/deploy/assemble.sh
 ```
 Then run the setup steps above from the parent directory.
 
@@ -53,3 +49,11 @@ After running migrations, bootstrap the company and owner from the trusted termi
 docker compose exec backend php artisan alms:workspace:create
 ```
 The command prompts for company name, owner name, email and a confirmed hidden password. There is no default account. Open http://localhost:8080/sign-in. Admins can add members with an initial strong password through the Users page; only owners may add or change an Admin. Use a secure channel for initial credentials. Password reset email is off unless explicitly enabled with a real configured mail transport; log/array/failover mailers are not eligible. The correct allowlisted same-origin URL, HTTPS and a secure cookie are required before production deployment. Use `composer install` for the lock; never commit credential files. MySQL data and private company logos are stored in separate named volumes.
+
+## Deployment and user handover
+- [Deployment guide](docs/DEPLOYMENT.md): isolated HTTPS staging, Ubuntu VPS setup, scheduler, backup, rollback.
+- [User manual](docs/USER-MANUAL.md): fictional workflow screenshots and quick Urdu guide.
+- [Release checklist](docs/RELEASE-CHECKLIST.md): verified testing and explicit preproduction sign-off.
+- [Localization](docs/LOCALIZATION.md): independent interface and document languages.
+
+No actual customer data, public DNS or paid hosting is configured by this repository.
