@@ -4,6 +4,7 @@ use App\Http\Controllers\DirectoryController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ReadinessController;
+use App\Http\Controllers\ReportingController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Middleware\CompanyContext;
 use Illuminate\Support\Facades\Route;
@@ -13,6 +14,8 @@ Route::get('/auth/config', [WorkspaceController::class, 'configuration']);
 Route::middleware(['auth:web'])->group(function (): void {
     Route::post('/company', [WorkspaceController::class, 'selectCompany']);
     Route::middleware(CompanyContext::class)->group(function (): void {
+        Route::get('/dashboard', [ReportingController::class, 'dashboard']);
+        Route::get('/journal/{record}', [ReportingController::class, 'journal'])->whereNumber('record');
         foreach (['parties', 'accounts'] as $directory) {
             Route::prefix($directory)->name('directory.'.$directory.'.')->group(function (): void {
                 Route::get('/', [DirectoryController::class, 'index'])->name('index');

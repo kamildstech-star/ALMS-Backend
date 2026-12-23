@@ -632,11 +632,17 @@ final class Ledger
 
     private function effective(int $c, Builder $rows, string $asOf): iterable
     {
+        return $this->effectiveQuery($c, $rows, $asOf)->get();
+    }
+
+    /** Apply the same effective posting predicate to bulk authorized reporting reads. */
+    public function effectiveQuery(int $c, Builder $rows, string $asOf): Builder
+    {
         $posted = $this->scoped('journal_entries', $c)->where('business_date', '<=', $asOf);
         $revs = (clone $posted)->whereNotNull('reverses_id')->select('reverses_id');
 
         return $rows->whereIn('journal_entry_id', $posted->select('id'))
-            ->whereNotIn('journal_entry_id', $revs)->get();
+            ->whereNotIn('journal_entry_id', $revs);
     }
 
     private function active(int $c, int $id, string $asOf): bool

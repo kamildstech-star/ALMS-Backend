@@ -3085,7 +3085,7 @@
     "/parties/{id}/ledger": {
       "get": {
         "operationId": "getParties{Id}Ledger",
-        "x-phase": 5,
+        "x-phase": 8,
         "responses": {
           "200": {
             "description": "Success",
@@ -3104,6 +3104,9 @@
             "$ref": "#/components/responses/Error"
           },
           "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
             "$ref": "#/components/responses/Error"
           }
         },
@@ -3146,15 +3149,38 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "bucket",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ar",
+                "ap",
+                "customer_advance",
+                "supplier_advance"
+              ]
+            }
           }
         ],
-        "description": "Chronological journal rows through the selected date with separate running balance buckets. Phase 8 extends the date-window and PDF/Excel reporting."
+        "description": "Opening strictly before from, activity includes from and as_of, closing reflects all posted events through cutoff. Omit from for all history; bucket filters rows without netting directions."
       }
     },
     "/accounts/{id}/ledger": {
       "get": {
         "operationId": "getAccounts{Id}Ledger",
-        "x-phase": 5,
+        "x-phase": 8,
         "responses": {
           "200": {
             "description": "Success",
@@ -3173,6 +3199,9 @@
             "$ref": "#/components/responses/Error"
           },
           "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
             "$ref": "#/components/responses/Error"
           }
         },
@@ -3215,9 +3244,29 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "bucket",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cash"
+              ]
+            }
           }
         ],
-        "description": "Chronological journal rows through the selected date with separate running balance buckets. Phase 8 extends the date-window and PDF/Excel reporting."
+        "description": "Opening strictly before from, activity includes from and as_of, closing reflects all posted events through cutoff. Omit from for all history; bucket filters rows without netting directions."
       }
     },
     "/dashboard": {
@@ -3230,7 +3279,12 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DashboardSnapshot"
+                    }
+                  }
                 }
               }
             }
@@ -3243,13 +3297,37 @@
           },
           "404": {
             "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
           }
         },
         "security": [
           {
             "session": []
           }
-        ]
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "description": "Consistent posted-journal snapshot; period net receipts/payments/refunds and actual cash movement, opening seed separate. Unknown opening ages are brought_forward."
       }
     },
     "/reports/receivables": {
@@ -3996,14 +4074,26 @@
     "/parties/{id}/ledger/export": {
       "get": {
         "operationId": "exportPartiesLedger",
-        "x-phase": 5,
+        "x-phase": 8,
         "responses": {
           "200": {
-            "description": "CSV download",
+            "description": "Full authorized statement; PDF/XLSX oversized windows return validation error.",
             "content": {
               "text/csv": {
                 "schema": {
                   "type": "string"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }
@@ -4015,6 +4105,9 @@
             "$ref": "#/components/responses/Error"
           },
           "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
             "$ref": "#/components/responses/Error"
           }
         },
@@ -4040,9 +4133,46 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "bucket",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ar",
+                "ap",
+                "customer_advance",
+                "supplier_advance"
+              ]
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "csv",
+                "pdf",
+                "xlsx"
+              ],
+              "default": "csv"
+            }
           }
         ],
-        "description": "Authorized complete CSV as of cutoff, using the same journal calculation."
+        "description": "Opening strictly before from, activity includes from and as_of, closing reflects all posted events through cutoff. Omit from for all history; bucket filters rows without netting directions."
       }
     },
     "/accounts/{id}/status": {
@@ -4116,14 +4246,26 @@
     "/accounts/{id}/ledger/export": {
       "get": {
         "operationId": "exportAccountsLedger",
-        "x-phase": 5,
+        "x-phase": 8,
         "responses": {
           "200": {
-            "description": "CSV download",
+            "description": "Full authorized statement; PDF/XLSX oversized windows return validation error.",
             "content": {
               "text/csv": {
                 "schema": {
                   "type": "string"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }
@@ -4135,6 +4277,9 @@
             "$ref": "#/components/responses/Error"
           },
           "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
             "$ref": "#/components/responses/Error"
           }
         },
@@ -4160,9 +4305,43 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "bucket",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cash"
+              ]
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "csv",
+                "pdf",
+                "xlsx"
+              ],
+              "default": "csv"
+            }
           }
         ],
-        "description": "Authorized complete CSV as of cutoff, using the same journal calculation."
+        "description": "Opening strictly before from, activity includes from and as_of, closing reflects all posted events through cutoff. Omit from for all history; bucket filters rows without netting directions."
       }
     },
     "/invoices/{id}/void": {
@@ -5099,6 +5278,55 @@
         ],
         "description": "Protected original receipt/payment/refund voucher and as-of advance state."
       }
+    },
+    "/journal/{id}": {
+      "get": {
+        "operationId": "getJournalDetail",
+        "x-phase": 8,
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "description": "Read-only scoped journal detail. No generic mutation.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/JournalDetail"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5746,9 +5974,59 @@
                     "running": {
                       "type": "string",
                       "pattern": "^-?\\d+\\.\\d{2}$"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "reference": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   }
                 }
+              },
+              "opening": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                  "example": "95000.00"
+                }
+              },
+              "debits": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                  "example": "95000.00"
+                }
+              },
+              "credits": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                  "example": "95000.00"
+                }
+              },
+              "from": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              },
+              "bucket": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0
               }
             }
           }
@@ -5903,6 +6181,369 @@
           "revision": {
             "type": "integer",
             "minimum": 1
+          }
+        }
+      },
+      "DashboardSnapshot": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "ar": {
+                "type": "string",
+                "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                "example": "95000.00"
+              },
+              "ap": {
+                "type": "string",
+                "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                "example": "95000.00"
+              },
+              "customer_advance": {
+                "type": "string",
+                "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                "example": "95000.00"
+              },
+              "supplier_advance": {
+                "type": "string",
+                "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                "example": "95000.00"
+              },
+              "cash": {
+                "type": "string",
+                "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                "example": "95000.00"
+              },
+              "opening_cash": {
+                "type": "string",
+                "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                "example": "95000.00"
+              },
+              "cash_seed": {
+                "type": "string",
+                "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                "example": "95000.00"
+              },
+              "received": {
+                "type": "string",
+                "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                "example": "95000.00"
+              },
+              "paid": {
+                "type": "string",
+                "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                "example": "95000.00"
+              },
+              "refund_in": {
+                "type": "string",
+                "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                "example": "95000.00"
+              },
+              "refund_out": {
+                "type": "string",
+                "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                "example": "95000.00"
+              },
+              "cash_in": {
+                "type": "string",
+                "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                "example": "95000.00"
+              },
+              "cash_out": {
+                "type": "string",
+                "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                "example": "95000.00"
+              }
+            }
+          },
+          "aging": {
+            "type": "object",
+            "properties": {
+              "ar": {
+                "type": "object",
+                "properties": {
+                  "not_due": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                    "example": "95000.00"
+                  },
+                  "1_30": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                    "example": "95000.00"
+                  },
+                  "31_60": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                    "example": "95000.00"
+                  },
+                  "61_90": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                    "example": "95000.00"
+                  },
+                  "91_plus": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                    "example": "95000.00"
+                  },
+                  "brought_forward": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                    "example": "95000.00"
+                  }
+                }
+              },
+              "ap": {
+                "type": "object",
+                "properties": {
+                  "not_due": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                    "example": "95000.00"
+                  },
+                  "1_30": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                    "example": "95000.00"
+                  },
+                  "31_60": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                    "example": "95000.00"
+                  },
+                  "61_90": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                    "example": "95000.00"
+                  },
+                  "91_plus": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                    "example": "95000.00"
+                  },
+                  "brought_forward": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                    "example": "95000.00"
+                  }
+                }
+              }
+            }
+          },
+          "aging_difference": {
+            "type": "object",
+            "properties": {
+              "ar": {
+                "type": "string",
+                "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                "example": "95000.00"
+              },
+              "ap": {
+                "type": "string",
+                "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                "example": "95000.00"
+              }
+            }
+          },
+          "chart_unit": {
+            "type": "string",
+            "enum": [
+              "day",
+              "month",
+              "year"
+            ]
+          },
+          "chart": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string"
+                },
+                "in": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                  "example": "95000.00"
+                },
+                "out": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                  "example": "95000.00"
+                }
+              }
+            }
+          },
+          "top": {
+            "type": "object",
+            "properties": {
+              "ar": {
+                "type": "array",
+                "maxItems": 5,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "balance": {
+                      "type": "string",
+                      "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                      "example": "95000.00"
+                    }
+                  }
+                }
+              },
+              "ap": {
+                "type": "array",
+                "maxItems": 5,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "balance": {
+                      "type": "string",
+                      "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                      "example": "95000.00"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "recent": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "number": {
+                  "type": "string"
+                },
+                "business_date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "operation": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "amount": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                  "example": "95000.00"
+                }
+              }
+            }
+          }
+        }
+      },
+      "JournalDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "number": {
+            "type": "string"
+          },
+          "business_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "sequence": {
+            "type": "integer"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reverses_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "document": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "payment": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "party": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "debit",
+                    "credit"
+                  ]
+                },
+                "amount": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                  "example": "95000.00"
+                }
+              }
+            }
           }
         }
       }

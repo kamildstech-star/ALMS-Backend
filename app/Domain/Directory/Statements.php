@@ -33,7 +33,7 @@ final class Statements
             ->orderBy('j.business_date')->orderBy('j.sequence')->orderBy('a.kind')->orderBy('l.id');
         $running = $this->zeros($entity);
         $pending = null;
-        foreach ($query->select('j.id', 'j.business_date', 'j.sequence', 'j.number', 'j.operation', 'j.reason', 'a.kind', 'l.side', 'l.amount')->cursor() as $line) {
+        foreach ($query->select('j.id', 'j.business_date', 'j.sequence', 'j.number', 'j.operation', 'j.reason', 'o.description as document_description', 'o.reference as document_reference', 'p.reference as payment_reference', 'p.notes as payment_notes', 'a.kind', 'l.side', 'l.amount')->cursor() as $line) {
             $bucket = $entity === 'parties' ? $line->kind : 'cash';
             if ($pending !== null && ($pending['id'] !== $line->id || $pending['bucket'] !== $bucket)) {
                 yield $this->finish($pending, $running);
@@ -41,12 +41,43 @@ final class Statements
             }
             $pending ??= ['id' => $line->id, 'date' => $line->business_date, 'sequence' => $line->sequence,
                 'number' => $line->number, 'operation' => $line->operation, 'reason' => $line->reason,
+                'description' => $line->document_description ?? $line->payment_notes ?? $line->reason ?? str_replace('_', ' ', $line->operation),
+                'reference' => $line->document_reference ?? $line->payment_reference,
                 'bucket' => $bucket, 'debit' => Money::ZERO, 'credit' => Money::ZERO];
             $pending[$line->side] = bcadd($pending[$line->side], (string) $line->amount, 2);
         }
         if ($pending !== null) {
             yield $this->finish($pending, $running);
         }
+    }
+
+    /** A single chronological scan supplies opening, activity and closing for a consistent cutoff. */
+    public function window(int $company, string $entity, int $id, ?string $from, string $to, ?string $bucket, int $offset = 0, ?int $limit = null): array
+    {
+        $opening = $closing = $debits = $credits = $this->zeros($entity);
+        $rows = [];
+        $total = 0;
+        foreach ($this->rows($company, $entity, $id, $to) as $row) {
+            $kind = $row['bucket'];
+            $closing[$kind] = $row['running'];
+            if ($from !== null && $row['date'] < $from) {
+                $opening[$kind] = $row['running'];
+
+                continue;
+            }
+            $debits[$kind] = bcadd($debits[$kind], $row['debit'], 2);
+            $credits[$kind] = bcadd($credits[$kind], $row['credit'], 2);
+            if ($bucket !== null && $kind !== $bucket) {
+                continue;
+            }
+            if ($total >= $offset && ($limit === null || count($rows) < $limit)) {
+                $rows[] = $row;
+            }
+            $total++;
+        }
+
+        return ['data' => $rows, 'opening' => $opening, 'balances' => $closing, 'debits' => $debits, 'credits' => $credits,
+            'from' => $from, 'as_of' => $to, 'bucket' => $bucket, 'total' => $total];
     }
 
     /** Check today's balance and every future business-date boundary. Never net different buckets. */
@@ -90,6 +121,10 @@ final class Statements
             $join->on('j.id', '=', 'l.journal_entry_id')->on('j.company_id', '=', 'l.company_id');
         })->join('accounts as a', function ($join): void {
             $join->on('a.id', '=', 'l.account_id')->on('a.company_id', '=', 'l.company_id');
+        })->leftJoin('obligations as o', function ($join): void {
+            $join->on('o.journal_entry_id', '=', 'j.id')->on('o.company_id', '=', 'j.company_id');
+        })->leftJoin('payments as p', function ($join): void {
+            $join->on('p.journal_entry_id', '=', 'j.id')->on('p.company_id', '=', 'j.company_id');
         })->where('l.company_id', $company);
 
         return $entity === 'parties'

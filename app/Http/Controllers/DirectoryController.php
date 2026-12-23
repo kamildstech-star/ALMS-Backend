@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Domain\Directory\Statements;
 use App\Domain\Ledger\Ledger;
 use App\Domain\Ledger\LedgerConflict;
+use App\Domain\Reporting\StatementExport;
 use App\Domain\Workspace\Access;
 use App\Domain\Workspace\Audit;
 use App\Http\Resources\ApiPage;
@@ -220,65 +221,71 @@ final class DirectoryController
         });
     }
 
+    private function statementParams(Request $request, string $entity): array
+    {
+        $date = ['nullable', 'date_format:Y-m-d', 'after_or_equal:1000-01-01', 'before_or_equal:9999-12-31'];
+
+        return $request->validate(['as_of' => $date, 'from' => $date,
+            'bucket' => ['nullable', Rule::in($entity === 'parties' ? Statements::PARTY_KINDS : ['cash'])],
+            'page' => ['sometimes', 'integer', 'between:1,1000000'], 'per_page' => ['sometimes', 'integer', 'between:1,100'],
+            'format' => ['nullable', Rule::in(['csv', 'pdf', 'xlsx'])]]);
+    }
+
+    private function statementDate(Company $company, array $data): string
+    {
+        $to = $data['as_of'] ?? $this->today($company);
+        if (isset($data['from']) && $data['from'] > $to) {
+            throw ValidationException::withMessages(['from' => 'Choose a start date on or before the cutoff.']);
+        }
+
+        return $to;
+    }
+
     public function statement(Request $request, int $record): JsonResponse
     {
         $entity = $this->entity($request);
-        $data = $request->validate(['as_of' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:1000-01-01', 'before_or_equal:9999-12-31'],
-            'page' => ['sometimes', 'integer', 'min:1'], 'per_page' => ['sometimes', 'integer', 'between:1,100']]);
+        $data = $this->statementParams($request, $entity);
 
         return $this->locked($request, Access::READ, function (Company $company) use ($entity, $record, $data): JsonResponse {
             $this->record($entity, $company->id, $record);
-            $date = $data['as_of'] ?? $this->today($company);
+            $date = $this->statementDate($company, $data);
             $page = (int) ($data['page'] ?? 1);
             $size = (int) ($data['per_page'] ?? 20);
-            $offset = ($page - 1) * $size;
-            $rows = [];
-            $total = 0;
-            $balances = $this->statements->zeros($entity);
-            foreach ($this->statements->rows($company->id, $entity, $record, $date) as $row) {
-                if ($total >= $offset && count($rows) < $size) {
-                    $rows[] = $row;
-                }
-                $balances[$row['bucket']] = $row['running'];
-                $total++;
-            }
+            $window = $this->statements->window($company->id, $entity, $record, $data['from'] ?? null, $date, $data['bucket'] ?? null, ($page - 1) * $size, $size);
+            $window['meta'] = ['current_page' => $page, 'per_page' => $size, 'total' => $window['total'], 'last_page' => max(1, (int) ceil($window['total'] / $size))];
 
-            return response()->json(['data' => $rows, 'balances' => $balances, 'as_of' => $date,
-                'meta' => ['current_page' => $page, 'per_page' => $size, 'total' => $total, 'last_page' => max(1, (int) ceil($total / $size))]])
-                ->header('Cache-Control', 'private, no-store');
+            return response()->json($window)->header('Cache-Control', 'private, no-store');
         });
     }
 
     public function export(Request $request, int $record): Response
     {
         $entity = $this->entity($request);
-        $data = $request->validate(['as_of' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:1000-01-01', 'before_or_equal:9999-12-31']]);
-
-        return $this->locked($request, Access::EXPORT, function (Company $company) use ($request, $entity, $record, $data): Response {
-            $this->record($entity, $company->id, $record);
-            $date = $data['as_of'] ?? $this->today($company);
-            $stream = fopen('php://temp', 'w+b');
-            if ($stream === false) {
-                abort(503);
+        $data = $this->statementParams($request, $entity);
+        $format = $data['format'] ?? 'csv';
+        // Existing CSV consumer can still request all history without a start.
+        $snapshot = $this->locked($request, Access::EXPORT, function (Company $company) use ($request, $entity, $record, $data, $format): array {
+            $row = $this->record($entity, $company->id, $record);
+            $date = $this->statementDate($company, $data);
+            $limit = match ($format) {
+                'pdf' => 1000, 'xlsx' => 10000, default => 0
+            };
+            $window = $this->statements->window($company->id, $entity, $record, $data['from'] ?? null, $date, $data['bucket'] ?? null, 0, $limit);
+            if ($format !== 'csv' && $window['total'] > $limit) {
+                throw ValidationException::withMessages(['from' => 'This export is too large for a single download. Choose a shorter date range.']);
             }
-            try {
-                fputcsv($stream, ['As of', 'Business date', 'Reference', 'Type', 'Balance type', 'Debit PKR', 'Credit PKR', 'Running PKR'], escape: '');
-                foreach ($this->statements->rows($company->id, $entity, $record, $date) as $row) {
-                    fputcsv($stream, [$date, $row['date'], $this->csvText($row['number']), $row['operation'], $row['bucket'],
-                        $row['debit'], $row['credit'], $row['running']], escape: '');
-                }
-                rewind($stream);
-                Audit::record('directory.statement_exported', $request->user(), $company, $request, ['entity' => $entity, 'record_id' => $record, 'as_of' => $date]);
+            Audit::record('directory.statement_exported', $request->user(), $company, $request, ['entity' => $entity, 'record_id' => $record, 'from' => $window['from'], 'as_of' => $date, 'bucket' => $window['bucket'], 'format' => $format]);
 
-                return response()->streamDownload(static function () use ($stream): void {
-                    fpassthru($stream);
-                    fclose($stream);
-                }, "{$entity}-{$record}-{$date}.csv", ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
-            } catch (\Throwable $error) {
-                fclose($stream);
-                throw $error;
+            $snapshot = $window + ['company' => $company->display_name, 'name' => $row->name, 'currency' => $company->currency,
+                'timezone' => $company->timezone, 'generated' => now()->utc()->format('Y-m-d H:i:s').' UTC'];
+            if ($format === 'csv') {
+                $snapshot['stream'] = StatementExport::csv($snapshot, $this->statements->rows($company->id, $entity, $record, $date));
             }
+
+            return $snapshot;
         });
+
+        return StatementExport::download($snapshot, "{$entity}-{$record}-{$snapshot['as_of']}", $format);
     }
 
     private function guardParty(Company $company, int $id, array $directions): void
@@ -293,11 +300,6 @@ final class DirectoryController
             $buckets[] = $direction === 'ar' ? 'customer_advance' : 'supplier_advance';
         }
         $this->statements->assertSettled($company->id, 'parties', $id, $this->today($company), $buckets);
-    }
-
-    private function csvText(string $value): string
-    {
-        return preg_match('/^[\s]*[=+\-@]/u', $value) ? "'".$value : $value;
     }
 
     private function locked(Request $request, string $permission, Closure $action): mixed
