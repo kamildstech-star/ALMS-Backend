@@ -45,9 +45,9 @@ jobs:
           chmod 644 "$tls/htpasswd"
           cat > .env <<EOF
           ALMS_RELEASE_TAG=stage-${GITHUB_SHA:0:12}
-          ALMS_HOST=localhost
-          ALMS_PUBLIC_URL=https://localhost:18443
-          ALMS_STATEFUL_HOST=localhost:18443
+          ALMS_HOST=127.0.0.1
+          ALMS_PUBLIC_URL=https://127.0.0.1:18443
+          ALMS_STATEFUL_HOST=127.0.0.1:18443
           ALMS_LISTEN_IP=127.0.0.1
           ALMS_HTTPS_PORT=18443
           ALMS_TLS_DIR=$tls
@@ -76,14 +76,14 @@ jobs:
             test "$(docker inspect "$cid" --format '{{json .HostConfig.PortBindings}}' | jq -r 'length')" = "0"
           done
           # Separate curl process with no credentials proves the edge gate itself (Playwright default credentials are inherited).
-          test "$(curl -ksS -o /dev/null -w '%{http_code}' https://localhost:18443/)" = "401"
-          curl -kfsS --retry 12 --retry-all-errors --retry-delay 2 --user "review:$edge_password" https://localhost:18443/api/v1/health | grep '"status":"ready"'
+          test "$(curl -ksS -o /dev/null -w '%{http_code}' https://127.0.0.1:18443/)" = "401"
+          curl -kfsS --retry 12 --retry-all-errors --retry-delay 2 --user "review:$edge_password" https://127.0.0.1:18443/api/v1/health | grep '"status":"ready"'
           "${stack[@]}" exec -T -e APP_ENV=testing -e ALMS_BROWSER_OWNER_PASSWORD="$owner_password" backend php tests/bootstrap-ci-owner.php
-          export ALMS_STAGING_URL=https://localhost:18443 ALMS_EDGE_PASSWORD="$edge_password" ALMS_BROWSER_OWNER_PASSWORD="$owner_password"
+          export ALMS_STAGING_URL=https://127.0.0.1:18443 ALMS_EDGE_PASSWORD="$edge_password" ALMS_BROWSER_OWNER_PASSWORD="$owner_password"
           (cd frontend && npm run test:browser -- --workers=1 tests/staging-smoke.spec.ts)
           # Restart source services, including MySQL. Verify private volume and exact due persist.
           "${stack[@]}" restart database backend gateway scheduler edge
-          curl -kfsS --retry 15 --retry-all-errors --retry-delay 2 --user "review:$edge_password" https://localhost:18443/api/v1/health | grep '"status":"ready"'
+          curl -kfsS --retry 15 --retry-all-errors --retry-delay 2 --user "review:$edge_password" https://127.0.0.1:18443/api/v1/health | grep '"status":"ready"'
           (cd frontend && ALMS_STAGING_RECHECK=1 npm run test:browser -- --workers=1 tests/staging-smoke.spec.ts)
           "${stack[@]}" exec -T scheduler php artisan schedule:list
           "${stack[@]}" exec -T -e APP_ENV=testing -e ALMS_STAGE_DISPOSABLE=1 scheduler php tests/staging-prune-fixture.php expire
